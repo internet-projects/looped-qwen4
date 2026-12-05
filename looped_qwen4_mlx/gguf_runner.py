@@ -51,7 +51,7 @@ def loop_file(path: Optional[str] = None, loop_dir: Optional[str] = None, allow_
 
 # Prebuilt patched llama-server, made by .github/workflows/llama-build.yml in the tool's GitHub repo.
 LLAMA_RELEASE_REPO = os.environ.get("LOOPED_QWEN4_LLAMA_REPO", "internet-projects/looped-qwen4")
-LLAMA_RELEASE_TAG = os.environ.get("LOOPED_QWEN4_LLAMA_TAG", "llama-4066b9d-loop1")
+LLAMA_RELEASE_TAG = os.environ.get("LOOPED_QWEN4_LLAMA_TAG", "llama-4066b9d-loop2")
 VARIANTS = ("macos-arm64-metal", "linux-x64-cpu", "linux-x64-vulkan", "linux-x64-cuda12",
             "win-x64-cpu", "win-x64-vulkan", "win-x64-cuda12")
 

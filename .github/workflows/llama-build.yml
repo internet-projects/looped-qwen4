@@ -1,7 +1,8 @@
 # Builds the patched llama-server (llama.cpp + llama.cpp/qwen4exp-loop.patch) for every platform and
-# attaches the zips + SHA256SUMS to a GitHub release. The looped-qwen4 tool downloads the right zip on first
-# use of a .gguf model (looped_qwen4_mlx/gguf_runner.py: LLAMA_RELEASE_TAG must match the tag pushed here).
-# Run: push a tag like llama-4066b9d-loop1 (or "Run workflow" by hand with that tag).
+# attaches the zips + loop file + SHA256SUMS to a GitHub release. The looped-qwen4 tool downloads the right zip
+# on first use of a .gguf model (looped_qwen4_mlx/gguf_runner.py: LLAMA_RELEASE_TAG must match the tag pushed here).
+# Dependencies follow llama.cpp's own release workflow (.github/workflows/release.yml at the pinned base).
+# Run: push a tag like llama-4066b9d-loop1, or "Run workflow" by hand with that tag.
 name: patched llama-server
 
 on:
@@ -15,7 +16,7 @@ on:
 
 env:
   LLAMA_BASE: 4066b9d406ec1dd4f82809cd735f515adca607ce
-  CMAKE_COMMON: -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
+  CMAKE_COMMON: -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DGGML_NATIVE=OFF
 
 permissions:
   contents: write
@@ -41,90 +42,138 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: macos-arm64-metal, os: macos-14,     flags: "-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON" }
-          - { variant: linux-x64-cpu,     os: ubuntu-22.04, flags: "-DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=OFF" }
-          - { variant: linux-x64-vulkan,  os: ubuntu-22.04, flags: "-DGGML_NATIVE=OFF -DGGML_VULKAN=ON" }
-          - { variant: linux-x64-cuda12,  os: ubuntu-22.04, flags: "-DGGML_NATIVE=OFF -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75;80;86;89;90;120" }
-          - { variant: win-x64-cpu,       os: windows-2022, flags: "-DGGML_NATIVE=OFF" }
-          - { variant: win-x64-vulkan,    os: windows-2022, flags: "-DGGML_NATIVE=OFF -DGGML_VULKAN=ON" }
-          - { variant: win-x64-cuda12,    os: windows-2022, flags: "-DGGML_NATIVE=OFF -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75;80;86;89;90;120" }
+          - { variant: macos-arm64-metal, os: macos-latest, container: "" }
+          - { variant: linux-x64-cpu,     os: ubuntu-22.04, container: "" }
+          - { variant: linux-x64-vulkan,  os: ubuntu-22.04, container: "" }
+          - { variant: linux-x64-cuda12,  os: ubuntu-22.04, container: "nvidia/cuda:12.8.1-devel-ubuntu22.04" }
+          - { variant: win-x64-cpu,       os: windows-2022, container: "" }
+          - { variant: win-x64-vulkan,    os: windows-2022, container: "" }
+          - { variant: win-x64-cuda12,    os: windows-2022, container: "" }
     runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: git + build tools (CUDA container)
+        if: matrix.variant == 'linux-x64-cuda12'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates build-essential cmake ninja-build zip
       - uses: actions/checkout@v4
 
       - name: llama.cpp at the pinned base + loop patch
-        shell: bash
         run: |
-          git init -q llama.cpp && cd llama.cpp
+          git config --global --add safe.directory '*'
+          git init -q llama-src && cd llama-src
           git remote add origin https://github.com/ggml-org/llama.cpp
           git fetch -q --depth 1 origin "$LLAMA_BASE" && git checkout -q FETCH_HEAD
-          git apply ../llama.cpp/qwen4exp-loop.patch && cp ../llama.cpp/qwen4exp-loop.patch ..
+          git apply ../llama.cpp/qwen4exp-loop.patch
           git diff --stat | tail -1
 
-      - name: Vulkan SDK (Linux)
+      - name: Vulkan SDK (Linux, LunarG)
         if: matrix.variant == 'linux-x64-vulkan'
-        run: sudo apt-get update && sudo apt-get install -y libvulkan-dev glslc spirv-headers
-      - name: Vulkan SDK (Windows)
-        if: matrix.variant == 'win-x64-vulkan'
-        uses: humbletim/install-vulkan-sdk@v1.2
-        with: { version: 1.4.309.0, cache: true }
-      - name: CUDA (Linux)
-        if: matrix.variant == 'linux-x64-cuda12'
-        uses: Jimver/cuda-toolkit@v0.2.24
-        with: { cuda: "12.8.1", method: network, sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "thrust"]' }
-      - name: CUDA (Windows)
-        if: matrix.variant == 'win-x64-cuda12'
-        uses: Jimver/cuda-toolkit@v0.2.24
-        with: { cuda: "12.8.1", method: network, sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "thrust", "visual_studio_integration"]' }
-
-      - name: Build
-        shell: bash
         run: |
-          cd llama.cpp
-          cmake -B build $CMAKE_COMMON ${{ matrix.flags }}
+          wget -qO - https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo apt-key add -
+          sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-jammy.list https://packages.lunarg.com/vulkan/lunarg-vulkan-jammy.list
+          sudo apt-get update -y
+          sudo apt-get install -y build-essential vulkan-sdk
+      - name: Vulkan SDK (Windows, LunarG)
+        if: matrix.variant == 'win-x64-vulkan'
+        shell: pwsh
+        env: { VULKAN_VERSION: 1.4.357.0 }
+        run: |
+          curl.exe -o $env:RUNNER_TEMP/VulkanSDK-Installer.exe -L "https://sdk.lunarg.com/sdk/download/${env:VULKAN_VERSION}/windows/vulkansdk-windows-X64-${env:VULKAN_VERSION}.exe"
+          & "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" --accept-licenses --default-answer --confirm-command install
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\${env:VULKAN_VERSION}"
+          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\${env:VULKAN_VERSION}\bin"
+      - name: CUDA 12.4 (Windows, llama.cpp's own setup action)
+        if: matrix.variant == 'win-x64-cuda12'
+        uses: ./llama-src/.github/actions/windows-setup-cuda
+        with: { cuda_version: "12.4", cuda_arch: x64 }
+      - name: Ninja (Windows CUDA)
+        if: matrix.variant == 'win-x64-cuda12'
+        run: choco install ninja
+
+      - name: Build (macOS / Linux)
+        if: runner.os != 'Windows'
+        run: |
+          case "${{ matrix.variant }}" in
+            macos-arm64-metal) F="-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON" ;;
+            linux-x64-cpu)     F="" ;;
+            linux-x64-vulkan)  F="-DGGML_VULKAN=ON" ;;
+            linux-x64-cuda12)  F="-DGGML_CUDA=ON -DGGML_CUDA_NCCL=OFF -DGGML_CUDA_CCCL_VERSION=v3.4.3 -DCMAKE_CUDA_ARCHITECTURES=75-virtual;80-virtual;86-real;89-real;90-virtual;120-virtual" ;;
+          esac
+          cd llama-src
+          cmake -B build $CMAKE_COMMON $F
+          cmake --build build --config Release -j 4 --target llama-server
+      - name: Build (Windows CPU / Vulkan)
+        if: matrix.variant == 'win-x64-cpu' || matrix.variant == 'win-x64-vulkan'
+        run: |
+          F=""; [ "${{ matrix.variant }}" = win-x64-vulkan ] && F="-DGGML_VULKAN=ON"
+          cd llama-src
+          cmake -B build $CMAKE_COMMON $F
+          cmake --build build --config Release -j 4 --target llama-server
+      - name: Build (Windows CUDA)
+        if: matrix.variant == 'win-x64-cuda12'
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
+          cd llama-src
+          cmake -S . -B build -G "Ninja Multi-Config" %CMAKE_COMMON% -DGGML_CUDA=ON -DGGML_CUDA_NCCL=OFF -DGGML_CUDA_CCCL_VERSION=v3.4.3 "-DCMAKE_CUDA_ARCHITECTURES=75-virtual;80-virtual;86-real;89-real;90-virtual;120-virtual"
           cmake --build build --config Release -j 4 --target llama-server
 
       - uses: actions/download-artifact@v4
         with: { name: loop-file, path: pkg }
       - name: Package
-        shell: bash
         run: |
           mkdir -p pkg
-          find llama.cpp/build -type f \( -name llama-server -o -name llama-server.exe \) -path "*bin*" -exec cp {} pkg/ \;
+          find llama-src/build -type f \( -name llama-server -o -name llama-server.exe \) -exec cp {} pkg/ \;
           case "${{ matrix.variant }}" in
-            win-x64-cuda12)  cp "$CUDA_PATH"/bin/cudart64_12.dll "$CUDA_PATH"/bin/cublas64_12.dll "$CUDA_PATH"/bin/cublasLt64_12.dll pkg/ ;;
-            linux-x64-cuda12) for l in libcudart.so.12 libcublas.so.12 libcublasLt.so.12; do cp -L "$CUDA_PATH"/lib64/$l pkg/; done ;;
+            win-x64-cuda12)
+              for d in "$CUDA_PATH/bin" "$CUDA_PATH/bin/x64" "$CUDA_PATH/lib"; do
+                cp "$d"/cudart64_*.dll "$d"/cublas64_*.dll "$d"/cublasLt64_*.dll pkg/ 2>/dev/null || true
+              done ;;
+            linux-x64-cuda12)
+              for l in libcudart.so.12 libcublas.so.12 libcublasLt.so.12; do cp -L /usr/local/cuda/lib64/$l pkg/; done ;;
           esac
-          cp llama.cpp/LICENSE pkg/LICENSE-llama.cpp
-          cp qwen4exp-loop.patch pkg/ 2>/dev/null || true
-          cp README-gguf.md pkg/README.md
+          cp llama-src/LICENSE pkg/LICENSE-llama.cpp
+          cp llama.cpp/qwen4exp-loop.patch pkg/
+          cp README-gguf.md pkg/README.md; cp LICENSE pkg/LICENSE; cp NOTICE.md pkg/NOTICE.md
           printf 'llama.cpp %s + qwen4exp loop patch, variant %s\n' "$LLAMA_BASE" "${{ matrix.variant }}" > pkg/BUILD.txt
           ls -la pkg
-          cd pkg && 7z a -tzip ../looped-qwen4-llama-${{ matrix.variant }}.zip . > /dev/null
-      - name: Smoke (starts and prints its version)
+          test -f pkg/llama-server -o -f pkg/llama-server.exe
+          if command -v 7z >/dev/null; then (cd pkg && 7z a -tzip ../looped-qwen4-llama-${{ matrix.variant }}.zip . > /dev/null)
+          else (cd pkg && zip -qr ../looped-qwen4-llama-${{ matrix.variant }}.zip .); fi
+      - name: Smoke (prints its version and the --loop flags)
         if: "!contains(matrix.variant, 'cuda')"
-        shell: bash
-        run: ./pkg/llama-server --version || ./pkg/llama-server.exe --version
+        run: |
+          B=./pkg/llama-server; [ -f $B ] || B=./pkg/llama-server.exe
+          $B --version
+          $B --help | grep -E -- "--loop(-file|-cd)? "
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.variant }}", path: "looped-qwen4-llama-${{ matrix.variant }}.zip" }
 
   release:
     needs: build
+    if: always() && needs.build.result != 'cancelled'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v4
         with: { path: dist, merge-multiple: true }
       - name: SHA256SUMS
-        run: cd dist && sha256sum *.zip looped-qwen4-loop.gguf > SHA256SUMS && cat SHA256SUMS
+        run: cd dist && ls -la && sha256sum *.zip looped-qwen4-loop.gguf > SHA256SUMS && cat SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: Patched llama-server ${{ github.event.inputs.tag || github.ref_name }}
+          prerelease: true
           body: |
-            llama.cpp ${{ env.LLAMA_BASE }} with the qwen4exp loop patch (llama.cpp/qwen4exp-loop.patch in this repo).
+            llama.cpp ${{ env.LLAMA_BASE }} with the qwen4exp loop patch (`llama.cpp/qwen4exp-loop.patch` in this repo).
             Download the zip for your machine, unpack, and run any Qwen4-35B-A3B GGUF with the loop:
             `llama-server -m Qwen4-35B-A3B-<quant>.gguf --loop-file looped-qwen4-loop.gguf --loop 2 --jinja`
-            (`--loop 1` = plain model, `--loop 3 --loop-cd 0.15` = deepest). The loop file is in every zip.
+            (`--loop 1` = plain model, `--loop 3` = deepest). The loop file is in every zip.
+            Loop weights: Jason Titus, sliderforthewin/Looped-Qwen4-35B-A3B (MIT), converted to GGUF, values unchanged.
           files: |
             dist/*.zip
             dist/looped-qwen4-loop.gguf
