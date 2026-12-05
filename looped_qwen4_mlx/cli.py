@@ -1,0 +1,227 @@
+"""looped-qwen4: run Qwen4-35B-A3B with 1, 2 or 3 passes through its core layers.
+
+MLX builds (folder or HF repo) run in-process on mlx-vlm / oMLX.
+GGUF files (path, or repo:file) run on the patched llama.cpp (llama-server). Any Qwen4-35B-A3B GGUF
+works as it is: the tool loads the small loop file next to it (llama-server --shard), built once from
+the pinned loop files and cached in ~/.cache/looped-qwen4.
+
+  looped-qwen4 gguf-make-loop [looped-qwen4-loop.gguf]      # the loop file alone, for llama-server --shard
+  looped-qwen4 gguf-add-loop in.gguf out.gguf               # or: one file with the loop inside
+  looped-qwen4 generate --model <MLX folder | HF repo | file.gguf> --passes 2 --prompt "..."
+  looped-qwen4 chat     --model ... --passes 2
+  looped-qwen4 serve    --model ... --passes 2 --port 8090
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+
+
+
+def _common(p):
+    p.add_argument("--model", required=True, help="local folder or Hugging Face repo of a Qwen4-35B-A3B MLX build")
+    p.add_argument("--passes", type=int, default=2, choices=(1, 2, 3),
+                   help="1 = plain model, 2 = recommended loop, 3 = deepest (default 2)")
+    p.add_argument("--loopcd-omega", type=float, default=None,
+                   help="LoopCD strength (default 0.20 at 2 passes, 0.15 at 3; 0 = off). MLX: while thinking only")
+    p.add_argument("--loop-dir", default=None, help="use local loop files instead of the pinned download")
+    p.add_argument("--offline", action="store_true", help="never download loop files")
+    p.add_argument("--backend", default="auto", choices=("auto", "omlx", "mlx-vlm"))
+    p.add_argument("--memory-limit-gb", type=float, default=None)
+    p.add_argument("--prefill-chunk", type=int, default=2048)
+    p.add_argument("--llama-dir", default=None, help="GGUF only: folder with the patched llama-server")
+    p.add_argument("--ctx", type=int, default=32768, help="GGUF only: context size")
+    p.add_argument("--loop-file", default=None, help="GGUF only: loop file (default: built once and cached)")
+
+
+def _gen(p):
+    p.add_argument("--max-tokens", type=int, default=4096)
+    p.add_argument("--temperature", type=float, default=0.6)
+    p.add_argument("--top-p", type=float, default=0.95)
+    p.add_argument("--top-k", type=int, default=20)
+    p.add_argument("--seed", type=int, default=None)
+    p.add_argument("--no-think", action="store_true", help="turn thinking off in the chat template")
+    p.add_argument("--hide-thinking", action="store_true")
+
+
+def is_gguf(model: str) -> bool:
+    return model.lower().endswith(".gguf")
+
+
+def _load(a):
+    from .engine import LoopedQwen4
+    eng = LoopedQwen4.load(a.model, backend=a.backend, loop_dir=a.loop_dir, allow_download=not a.offline,
+                           prefill_chunk=a.prefill_chunk, memory_limit_gb=a.memory_limit_gb)
+    eng.set_passes(a.passes, a.loopcd_omega)
+    print(f"[looped-qwen4] backend={eng.backend} passes={eng.passes} loopcd_omega={eng.omega}", file=sys.stderr)
+    return eng
+
+
+def _cfg(a):
+    from .engine import GenConfig
+    return GenConfig(max_tokens=a.max_tokens, temperature=a.temperature, top_p=a.top_p, top_k=a.top_k, seed=a.seed)
+
+
+class _Ev:
+    def __init__(self, kind, text="", info=None):
+        self.kind, self.text, self.info = kind, text, info or {}
+
+
+def _gguf_events(base, msgs, a):
+    from .gguf_runner import stream_chat
+    for kind, val in stream_chat(base, msgs, a.max_tokens, a.temperature, a.top_p, a.top_k,
+                                 enable_thinking=not a.no_think, seed=a.seed):
+        yield _Ev(kind, "" if kind == "done" else val, val if kind == "done" else None)
+
+
+def _print_events(events, hide_thinking):
+    out = {"reasoning": [], "content": []}
+    mode = None
+    info = {}
+    for ev in events:
+        if ev.kind == "done":
+            info = ev.info
+            continue
+        out[ev.kind].append(ev.text)
+        if ev.kind == "reasoning" and hide_thinking:
+            continue
+        if ev.kind != mode:
+            if ev.kind == "reasoning":
+                sys.stdout.write("\033[2m[thinking]\n")
+            elif mode == "reasoning":
+                sys.stdout.write("\033[0m\n[answer]\n")
+            mode = ev.kind
+        sys.stdout.write(ev.text)
+        sys.stdout.flush()
+    if mode == "reasoning":
+        sys.stdout.write("\033[0m")
+    sys.stdout.write("\n")
+    print(f"[looped-qwen4] {info.get('completion_tokens')} tokens, {info.get('decode_tok_s')} tok/s, "
+          f"prefill {info.get('prefill_tok_s')} tok/s, peak {info.get('peak_gb')} GB, "
+          f"finish {info.get('finish_reason')}", file=sys.stderr)
+    return "".join(out["content"])
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="looped-qwen4", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    g = sub.add_parser("generate", help="answer one prompt")
+    _common(g)
+    _gen(g)
+    g.add_argument("--prompt", required=True)
+    g.add_argument("--raw", action="store_true", help="send the prompt as plain text, no chat template")
+    c = sub.add_parser("chat", help="interactive chat (/passes N to switch, /reset, /quit)")
+    _common(c)
+    _gen(c)
+    s = sub.add_parser("serve", help="OpenAI-compatible server")
+    _common(s)
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8090)
+    s.add_argument("--model-name", default="looped-qwen4")
+    s.add_argument("--parallel", type=int, default=1, help="GGUF only: llama-server parallel slots")
+    sub.add_parser("gguf-add-loop", help="write a copy of a Qwen4 GGUF with the loop inside (needs numpy + gguf)", add_help=False)
+    sub.add_parser("gguf-make-loop", help="write the ~24 MB loop-only GGUF for llama-server --shard", add_help=False)
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv and argv[0] == "gguf-add-loop":
+        from .gguf_loop import main as add_main
+        return add_main(argv[1:])
+    if argv and argv[0] == "gguf-make-loop":
+        from .gguf_loop import main_make
+        return main_make(argv[1:])
+    a = ap.parse_args(argv)
+    if is_gguf(a.model):
+        return _main_gguf(a)
+
+    eng = _load(a)
+    if a.cmd == "generate":
+        ids = eng.encode_text(a.prompt) if a.raw else eng.encode_chat(
+            [{"role": "user", "content": a.prompt}], enable_thinking=not a.no_think)
+        _print_events(eng.generate(ids, _cfg(a)), a.hide_thinking)
+    elif a.cmd == "chat":
+        msgs = []
+        while True:
+            try:
+                q = input("\n> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                break
+            if not q:
+                continue
+            if q in ("/quit", "/exit"):
+                break
+            if q == "/reset":
+                msgs = []
+                continue
+            if q.startswith("/passes"):
+                try:
+                    eng.set_passes(int(q.split()[1]), a.loopcd_omega)
+                    print(f"passes={eng.passes} loopcd_omega={eng.omega}")
+                except Exception as e:
+                    print(f"error: {e}")
+                continue
+            msgs.append({"role": "user", "content": q})
+            ids = eng.encode_chat(msgs, enable_thinking=not a.no_think)
+            answer = _print_events(eng.generate(ids, _cfg(a)), a.hide_thinking)
+            msgs.append({"role": "assistant", "content": answer})
+    else:
+        from .server import make_server
+        srv = make_server(eng, a.host, a.port, a.model_name, default_passes=a.passes, default_omega=a.loopcd_omega)
+        print(f"[looped-qwen4] serving http://{a.host}:{a.port}/v1 (one request at a time)", file=sys.stderr)
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+def _main_gguf(a):
+    from .gguf_runner import GGUFServer, resolve_gguf, has_loop, loop_file
+    gguf = resolve_gguf(a.model)
+    omega = a.loopcd_omega
+    shard = None
+    if a.loop_file or not has_loop(gguf):
+        shard = loop_file(a.loop_file, a.loop_dir, allow_download=not a.offline)
+    if a.cmd == "serve":
+        srv = GGUFServer(gguf, a.passes, omega, host=a.host, port=a.port, ctx=a.ctx, parallel=a.parallel,
+                         llama_dir=a.llama_dir, shard=shard).start()
+        print(f"[looped-qwen4] llama.cpp backend, passes={a.passes}, serving {srv.base} (log {srv.log_path})",
+              file=sys.stderr)
+        try:
+            srv.proc.wait()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            srv.stop()
+        return 0
+    srv = GGUFServer(gguf, a.passes, omega, ctx=a.ctx, llama_dir=a.llama_dir, shard=shard).start()
+    print(f"[looped-qwen4] llama.cpp backend, passes={a.passes} (log {srv.log_path})", file=sys.stderr)
+    try:
+        if a.cmd == "generate":
+            _print_events(_gguf_events(srv.base, [{"role": "user", "content": a.prompt}], a), a.hide_thinking)
+        else:
+            msgs = []
+            while True:
+                try:
+                    q = input("\n> ").strip()
+                except (EOFError, KeyboardInterrupt):
+                    break
+                if not q:
+                    continue
+                if q in ("/quit", "/exit"):
+                    break
+                if q == "/reset":
+                    msgs = []
+                    continue
+                if q.startswith("/passes"):
+                    print("with a GGUF the passes are set at load time: restart with --passes N")
+                    continue
+                msgs.append({"role": "user", "content": q})
+                answer = _print_events(_gguf_events(srv.base, msgs, a), a.hide_thinking)
+                msgs.append({"role": "assistant", "content": answer})
+    finally:
+        srv.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    main()
