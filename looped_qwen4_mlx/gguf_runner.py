@@ -138,7 +138,7 @@ def resolve_gguf(model: str) -> str:
     p = Path(model).expanduser()
     if p.is_file():
         return str(p.resolve())
-    # repo:file form, e.g. netprojects/Qwen4-35B-A3B-Looped-GGUF:Qwen4-35B-A3B-Q4_K_M-loop.gguf
+    # repo:file form, e.g. netprojects/Qwen4-35B-A3B-GGUF:Qwen4-35B-A3B-Q4_K_XL.gguf
     if ":" in model and not p.exists():
         repo, fname = model.split(":", 1)
         from huggingface_hub import hf_hub_download

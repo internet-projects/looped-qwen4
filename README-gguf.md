@@ -10,11 +10,18 @@ No Python needed.
   `macos-arm64-metal`, `win-x64-vulkan` (AMD, Intel, NVIDIA), `win-x64-cuda12`, `win-x64-cpu`,
   `linux-x64-vulkan`, `linux-x64-cuda12`, `linux-x64-cpu`.
 - **The loop file** `looped-qwen4-loop.gguf` (~24 MB). It is inside every zip.
-- **Any Qwen4-35B-A3B GGUF**, unchanged. It keeps working in LM Studio, Ollama and stock llama.cpp.
+- **A Qwen4-35B-A3B GGUF.** We suggest ours, [`netprojects/Qwen4-35B-A3B-GGUF`](https://huggingface.co/netprojects/Qwen4-35B-A3B-GGUF)
+  (`Q4_K_XL` by default; `IQ2_M`, `Q2_K_XL`, `IQ3_XXS`, `Q3_K_XL`, `Q4_K_M`, `Q5_K_XL`, `Q6_K_XL`, `Q8_0` too).
+  Any other publisher's Qwen4-35B-A3B GGUF works as well, unchanged; it keeps working in LM Studio, Ollama
+  and stock llama.cpp.
 
 ## Run
 
 ```bash
+# downloads our Q4_K_XL on first run
+llama-server -hf netprojects/Qwen4-35B-A3B-GGUF:Q4_K_XL --loop-file looped-qwen4-loop.gguf --loop 2 --jinja -ngl 99
+
+# or a GGUF you already have
 llama-server -m Qwen4-35B-A3B-Q4_K_XL.gguf --loop-file looped-qwen4-loop.gguf --loop 2 --jinja -ngl 99
 ```
 
@@ -35,7 +42,7 @@ The log shows `qwen4exp loop: N passes over layers [12, 28) ...` when the loop i
 - MTP is off while looping (GGUFs with the MTP block still load).
 - LoopCD applies to every token here (on MLX only while thinking).
 - Speed: each extra pass re-runs 16 of the 40 layers. Expect roughly 70% of plain decode speed at 2 passes
-  and 55% at 3 (MLX numbers; GGUF numbers pending).
+  and 55% at 3. Measured on an M5 Max (Metal, our Q4_K_XL): 88 / 64 / 50 tok/s decode at 1 / 2 / 3 passes.
 - Build it yourself: `git apply qwen4exp-loop.patch` on llama.cpp `4066b9d`, then build as usual
   (Metal, CUDA, Vulkan or CPU).
 

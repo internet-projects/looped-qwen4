@@ -7,7 +7,8 @@ the pinned loop files and cached in ~/.cache/looped-qwen4.
 
   looped-qwen4 gguf-make-loop [looped-qwen4-loop.gguf]      # the loop file alone, for llama-server --shard
   looped-qwen4 gguf-add-loop in.gguf out.gguf               # or: one file with the loop inside
-  looped-qwen4 generate --model <MLX folder | HF repo | file.gguf> --passes 2 --prompt "..."
+  looped-qwen4 generate --passes 2 --prompt "..."            # our build for this machine
+  looped-qwen4 generate --model <4bit | Q3_K_XL | MLX folder | HF repo | file.gguf> --passes 2 --prompt "..."
   looped-qwen4 chat     --model ... --passes 2
   looped-qwen4 serve    --model ... --passes 2 --port 8090
 """
@@ -19,7 +20,10 @@ import sys
 
 
 def _common(p):
-    p.add_argument("--model", required=True, help="local folder or Hugging Face repo of a Qwen4-35B-A3B MLX build")
+    p.add_argument("--model", default=None,
+                   help="MLX folder / HF repo, a .gguf (path or repo:file), or a short name: 3bit, 4bit, 5bit "
+                        "(our LayerFit MLX) or Q4_K_XL, Q3_K_XL, ... (our GGUF). Default: picked for this machine")
+    p.add_argument("--gguf", action="store_true", help="with no --model: use our default GGUF even on a Mac")
     p.add_argument("--passes", type=int, default=2, choices=(1, 2, 3),
                    help="1 = plain model, 2 = recommended loop, 3 = deepest (default 2)")
     p.add_argument("--loopcd-omega", type=float, default=None,
@@ -42,6 +46,52 @@ def _gen(p):
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--no-think", action="store_true", help="turn thinking off in the chat template")
     p.add_argument("--hide-thinking", action="store_true")
+
+
+MLX_REPO = "netprojects/Qwen4-35B-A3B-LayerFit-MLX-{}"
+GGUF_REPO = "netprojects/Qwen4-35B-A3B-GGUF"
+GGUF_QUANTS = ("IQ2_M", "Q2_K_XL", "IQ3_XXS", "Q3_K_XL", "Q4_K_M", "Q4_K_XL", "Q5_K_XL", "Q6_K_XL", "Q8_0", "BF16")
+DEFAULT_GGUF = "Q4_K_XL"
+
+
+def _ram_gb() -> float:
+    try:
+        import os
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    except (ValueError, OSError, AttributeError):
+        pass
+    try:  # Windows
+        import ctypes
+
+        class _M(ctypes.Structure):
+            _fields_ = [("l", ctypes.c_ulong), ("m", ctypes.c_ulong), ("t", ctypes.c_ulonglong)] + \
+                       [(f"x{i}", ctypes.c_ulonglong) for i in range(6)]
+        m = _M(); m.l = ctypes.sizeof(_M)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return m.t / 2**30
+    except Exception:
+        return 0.0
+
+
+def default_model(want_gguf: bool = False) -> str:
+    """Our builds when the user names none: LayerFit MLX on Apple Silicon (size by memory), else our GGUF."""
+    import platform
+    if not want_gguf and platform.system() == "Darwin" and platform.machine() == "arm64":
+        ram = _ram_gb()
+        return MLX_REPO.format("3bit" if ram < 40 else "4bit" if ram < 60 else "5bit")
+    return f"{GGUF_REPO}:Qwen4-35B-A3B-{DEFAULT_GGUF}.gguf"
+
+
+def expand_model(model, want_gguf: bool = False) -> str:
+    """None -> default for this machine; '4bit' -> our LayerFit MLX; 'Q3_K_XL' -> our GGUF file."""
+    if not model:
+        return default_model(want_gguf)
+    m = model.strip()
+    if m.lower() in ("3bit", "4bit", "5bit"):
+        return MLX_REPO.format(m.lower())
+    if m.upper() in GGUF_QUANTS:
+        return f"{GGUF_REPO}:Qwen4-35B-A3B-{m.upper()}.gguf"
+    return m
 
 
 def is_gguf(model: str) -> bool:
@@ -131,6 +181,11 @@ def main(argv=None):
         from .gguf_loop import main_make
         return main_make(argv[1:])
     a = ap.parse_args(argv)
+    named = a.model
+    a.model = expand_model(a.model, a.gguf)
+    if a.model != named:
+        print(f"[looped-qwen4] model {a.model}" + ("" if named else " (default for this machine; pass --model to change)"),
+              file=sys.stderr)
     if is_gguf(a.model):
         return _main_gguf(a)
 

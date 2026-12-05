@@ -30,21 +30,39 @@ Not on PyPI. The MLX engine can also use oMLX's Python (see below).
 ## Command line
 
 ```bash
-# one prompt, 2 passes (the default and the recommended setting)
-looped-qwen4 generate --model netprojects/Qwen4-35B-A3B-LayerFit-MLX-4bit --prompt "Prove that sqrt(2) is irrational."
+# one prompt, 2 passes (the default and the recommended setting), with our build for this machine
+looped-qwen4 generate --prompt "Prove that sqrt(2) is irrational."
 
 # interactive chat; type /passes 1|2|3 to switch on the fly, /reset, /quit
-looped-qwen4 chat --model ~/models/Qwen4-35B-A3B-MLX-4bit --passes 3
+looped-qwen4 chat --passes 3
 ```
 
-Useful flags: `--passes 1|2|3`, `--loopcd-omega` (default 0 at 2 passes, 0.15 at 3, applied only while
-the model is thinking), `--no-think`, `--hide-thinking`, `--max-tokens`, `--temperature/--top-p/--top-k`,
+### Which build
+
+With no `--model`, the tool uses our builds:
+
+| Machine | Default build |
+| --- | --- |
+| Mac (Apple Silicon), under 40 GB memory | [`netprojects/Qwen4-35B-A3B-LayerFit-MLX-3bit`](https://huggingface.co/netprojects/Qwen4-35B-A3B-LayerFit-MLX-3bit) |
+| Mac, 40-59 GB | [`netprojects/Qwen4-35B-A3B-LayerFit-MLX-4bit`](https://huggingface.co/netprojects/Qwen4-35B-A3B-LayerFit-MLX-4bit) |
+| Mac, 60 GB or more | [`netprojects/Qwen4-35B-A3B-LayerFit-MLX-5bit`](https://huggingface.co/netprojects/Qwen4-35B-A3B-LayerFit-MLX-5bit) |
+| Windows, Linux (or `--gguf` on a Mac) | [`netprojects/Qwen4-35B-A3B-GGUF`](https://huggingface.co/netprojects/Qwen4-35B-A3B-GGUF) `Q4_K_XL` |
+
+Short names pick another of our builds: `--model 3bit|4bit|5bit` (LayerFit MLX) or
+`--model IQ2_M|Q2_K_XL|IQ3_XXS|Q3_K_XL|Q4_K_M|Q4_K_XL|Q5_K_XL|Q6_K_XL|Q8_0` (GGUF). Any other Qwen4-35B-A3B
+build works too: `--model ~/models/Qwen4-35B-A3B-MLX-4bit`, `--model some-org/some-repo`,
+`--model file.gguf` or `--model repo:file.gguf`.
+
+Useful flags: `--passes 1|2|3`, `--loopcd-omega` (default 0.20 at 2 passes, 0.15 at 3; on MLX applied only
+while the model is thinking), `--no-think`, `--hide-thinking`, `--max-tokens`, `--temperature/--top-p/--top-k`,
 `--loop-dir` (use local loop files), `--offline`, `--backend auto|omlx|mlx-vlm`, `--memory-limit-gb`.
+
+Measured on an M5 Max (LayerFit MLX 4-bit, ~21 GB peak): 90 / 68 / 54 tok/s at 1 / 2 / 3 passes.
 
 ## Server
 
 ```bash
-looped-qwen4 serve --model netprojects/Qwen4-35B-A3B-LayerFit-MLX-4bit --passes 2 --port 8090
+looped-qwen4 serve --passes 2 --port 8090        # or --model 4bit, --model Q4_K_XL, ...
 ```
 
 - `POST /v1/chat/completions` (streaming or not). Thinking comes back as `reasoning_content`,
