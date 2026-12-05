@@ -120,7 +120,7 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
           cd llama-src
-          cmake -S . -B build -G "Ninja Multi-Config" %CMAKE_COMMON% -DGGML_CUDA=ON -DGGML_CUDA_NCCL=OFF -DGGML_CUDA_CCCL_VERSION=v3.4.3 "-DCMAKE_CUDA_ARCHITECTURES=75-virtual;80-virtual;86-real;89-real;90-virtual;120-virtual"
+          cmake -S . -B build -G "Ninja Multi-Config" %CMAKE_COMMON% -DGGML_CUDA=ON -DGGML_CUDA_NCCL=OFF -DGGML_CUDA_CCCL_VERSION=v3.4.3 "-DCMAKE_CUDA_ARCHITECTURES=75-virtual;80-virtual;86-real;89-real;90-virtual"
           cmake --build build --config Release -j 4 --target llama-server
 
       - uses: actions/download-artifact@v4

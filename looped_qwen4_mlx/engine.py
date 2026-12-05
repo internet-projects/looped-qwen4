@@ -159,7 +159,18 @@ class LoopedQwen4:
         kw = dict(tokenize=True, add_generation_prompt=True, enable_thinking=enable_thinking)
         if tools:
             kw["tools"] = tools
-        ids = src.apply_chat_template(messages, **kw)
+        try:
+            ids = src.apply_chat_template(messages, **kw)
+        except ValueError as e:
+            # Some MLX exports keep the template only in <model>/chat_template.jinja,
+            # which the processor does not pick up: pass it explicitly.
+            tpl = self._chat_template_file()
+            if tpl is None or "chat template" not in str(e):
+                raise
+            try:
+                ids = src.apply_chat_template(messages, chat_template=tpl, **kw)
+            except ValueError:
+                ids = self.tok.apply_chat_template(messages, chat_template=tpl, **kw)
         if hasattr(ids, "keys") and "input_ids" in ids:
             ids = ids["input_ids"]
         if hasattr(ids, "tolist"):
@@ -167,6 +178,15 @@ class LoopedQwen4:
         while ids and isinstance(ids[0], (list, tuple)):
             ids = ids[0]
         return [int(v) for v in ids]
+
+    def _chat_template_file(self) -> Optional[str]:
+        if self.model_dir is None:
+            return None
+        for name in ("chat_template.jinja", "processor/chat_template.jinja"):
+            f = Path(self.model_dir) / name
+            if f.is_file():
+                return f.read_text(encoding="utf-8")
+        return None
 
     def encode_text(self, text: str) -> list:
         return [int(v) for v in self.tok.encode(text)]
