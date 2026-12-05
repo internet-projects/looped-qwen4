@@ -38,6 +38,15 @@ def loop_file(path: Optional[str] = None, loop_dir: Optional[str] = None, allow_
         return str(Path(path).expanduser().resolve())
     cache = Path(os.environ.get("LOOPED_QWEN4_CACHE", Path.home() / ".cache" / "looped-qwen4"))
     dst = cache / LOOP_FILE_NAME
+    if not dst.is_file() and allow_download and not loop_dir:
+        try:  # the ready-made loop file from our mirror (netprojects/Looped-Qwen4)
+            from huggingface_hub import hf_hub_download
+            from .sidecar import LOOP_REPO, LOOP_MODEL
+            got = hf_hub_download(LOOP_REPO, f"{LOOP_MODEL}/looped-qwen4-loop.gguf")
+            if Path(got).is_file():
+                return got
+        except Exception:
+            pass  # not reachable: build it once from the upstream loop files
     if not dst.is_file():
         from .gguf_loop import make_loop_file
         from .sidecar import resolve_sidecar

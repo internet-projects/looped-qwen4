@@ -3,7 +3,9 @@
 Search order:
   1. --loop-dir given by the user (a bundle folder, or a folder holding default_t2/ and default_t3/)
   2. <model>/loop/  (a build that ships the loop files next to its weights)
-  3. the pinned upstream release on Hugging Face (MIT):
+  3. our mirror on Hugging Face: netprojects/Looped-Qwen4, folder Qwen4-35B-A3B/mlx/default_t2|t3
+     (same files as 4, one folder per model of the series)
+  4. the pinned upstream release on Hugging Face (MIT):
      sliderforthewin/Looped-Qwen4-35B-A3B @ SIDECAR_REVISION, folder mlx/default_t2 or mlx/default_t3
 """
 from __future__ import annotations
@@ -13,6 +15,8 @@ from typing import Optional
 
 SIDECAR_REPO = "sliderforthewin/Looped-Qwen4-35B-A3B"
 SIDECAR_REVISION = "7b08957d6bf36562a825e3c248285c37f6c361b6"
+LOOP_REPO = "netprojects/Looped-Qwen4"   # one folder per model of the series
+LOOP_MODEL = "Qwen4-35B-A3B"
 BUNDLE_FILES = ("loop_adapter_mlx.json", "loop_adapter_mlx.safetensors")
 
 
@@ -52,6 +56,13 @@ def resolve_sidecar(passes: int, model_dir: Optional[Path] = None, loop_dir: Opt
         raise FileNotFoundError("no local loop files and downloads are off")
     from huggingface_hub import snapshot_download
     name = bundle_name(passes)
+    try:
+        root = snapshot_download(LOOP_REPO, allow_patterns=[f"{LOOP_MODEL}/mlx/{name}/*"])
+        got = _pick(Path(root) / LOOP_MODEL / "mlx", passes)
+        if got is not None:
+            return got
+    except Exception:
+        pass  # mirror not reachable: use the upstream release
     root = snapshot_download(SIDECAR_REPO, revision=SIDECAR_REVISION,
                              allow_patterns=[f"mlx/{name}/*"])
     got = _pick(Path(root) / "mlx", passes)

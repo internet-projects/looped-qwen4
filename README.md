@@ -1,10 +1,16 @@
 # looped-qwen4
 
+> **The loop is Jason Titus's work.** He designed and trained the looped (recurrent-depth) adapter for
+> Qwen4-35B-A3B and released it under MIT ([sliderforthewin/Looped-Qwen4-35B-A3B](https://huggingface.co/sliderforthewin/Looped-Qwen4-35B-A3B),
+> [write-up](https://blog.tiltastech.com/projects/looped-qwen4-35b-recurrent-depth), [jasontitus/loopedqwen](https://github.com/jasontitus/loopedqwen)).
+> This project runs his loop weights on MLX and GGUF / llama.cpp; we train nothing.
+> Loop files mirrored at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwen4).
+
 **Two ways in:** Mac with MLX builds -> this page (`looped-qwen4` Python tool). Any machine with GGUF builds ->
 [README-gguf.md](README-gguf.md) (patched llama.cpp, no Python: `llama-server -m model.gguf --loop-file looped-qwen4-loop.gguf --loop 2`).
 
 Run any MLX or GGUF build of Qwen4-35B-A3B with **2 or 3 passes** through its middle ("core") layers.
-The base weights stay as they are; a 24 MB set of loop files (Jason Titus's Open-Channel v4 release,
+The base weights stay as they are; a small set of loop files (24 MB for MLX, 94 MB as one F32 GGUF file) (Jason Titus's Open-Channel v4 release,
 MIT, `sliderforthewin/Looped-Qwen4-35B-A3B`, pinned revision `7b08957d`) adds the small mixing
 layers between passes. `--passes 1` is the plain model, bit for bit.
 
@@ -95,7 +101,7 @@ r = c.chat.completions.create(model="looped-qwen4", messages=[{"role": "user", "
 ## GGUF (llama.cpp)
 
 Stock llama.cpp cannot run the loop, and it refuses a GGUF that has extra tensors inside. So the loop
-lives in its own small file (`looped-qwen4-loop.gguf`, ~24 MB) that the patched llama.cpp loads next to
+lives in its own small file (`looped-qwen4-loop.gguf`, 94 MB) that the patched llama.cpp loads next to
 the model with `--shard`. **Any Qwen4-35B-A3B GGUF works as it is** (ours, or any other publisher's);
 nothing is copied or changed. Without the loop file, or with 1 pass, the model runs exactly as before.
 
@@ -131,7 +137,7 @@ looped-qwen4 chat  --model Qwen4-35B-A3B-Q4_K_XL.gguf --passes 2
 looped-qwen4 serve --model Qwen4-35B-A3B-Q4_K_XL.gguf --passes 2 --port 8000 --parallel 4
 
 # 2b. or llama-server directly with the loop file
-looped-qwen4 gguf-make-loop looped-qwen4-loop.gguf          # once, ~24 MB
+looped-qwen4 gguf-make-loop looped-qwen4-loop.gguf          # once, 94 MB
 llama-server -m Qwen4-35B-A3B-Q4_K_XL.gguf --shard looped-qwen4-loop.gguf --jinja --reasoning-format deepseek
 #   3 passes: add --override-kv qwen4exp.loop.count=int:3 --override-kv qwen4exp.loop.cd_omega=float:0.15
 #   plain:    --override-kv qwen4exp.loop.count=int:1 (or leave out --shard)
@@ -154,18 +160,19 @@ Differences from the MLX engine:
 - Checked on a tiny Qwen4 model (CPU): llama.cpp logits match the MLX loop at 1, 2 and 3 passes (max diff
   1.6e-4 / 2.4e-3 / 3.0e-3; MLX keeps the loop's small layers in bf16); model + loop file gives the same
   tokens as one file with the loop inside; the patched build without the loop equals stock llama.cpp;
-  cached, recomputed and chunked prefill agree. Not yet checked on the real model (Mac job lq4-03).
+  cached, recomputed and chunked prefill agree. On the real model (our Q4_K_XL, Metal, M5 Max): 1 pass gives the
+  same tokens and top-5 as stock llama.cpp; 4/4 probes right at 1, 2 and 3 passes; two users at once fine.
 
-## What to expect (MLX, measured on an M5 Max, our LayerFit 4-bit build)
+## What to expect (measured on an M5 Max)
 
-| Passes | Decode tok/s | Peak memory |
+| Passes | MLX LayerFit 4-bit: decode / peak | GGUF Q4_K_XL (Metal): decode / peak |
 | --- | --- | --- |
-| 1 (plain) | 93 | 21.3 GB |
-| 2 | 68 | 21.9 GB |
-| 3 | 54 | 21.9 GB |
+| 1 (plain) | 90 tok/s / 20.8 GB | 88 tok/s / 23.9 GB |
+| 2 | 68 tok/s / 20.9 GB | 64 tok/s / 24.4 GB |
+| 3 | 54 tok/s / 21.0 GB | 50 tok/s / 24.9 GB |
 
-The loop costs speed and almost no memory. Quality gains are the publisher's own claims (and Sushi's
-small coding check); we have not run a large benchmark.
+The loop costs speed and almost no memory. Quality gains are Jason Titus's own claims (vLLM, FP8) and Sushi's
+small coding check; not yet measured on our quants.
 
 ## Limits
 

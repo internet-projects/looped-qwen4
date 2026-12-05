@@ -1,7 +1,9 @@
 # Looped Qwen4-35B-A3B on GGUF (llama.cpp)
 
 Run any Qwen4-35B-A3B GGUF (ours or any other publisher's) with 2 or 3 passes through its core layers.
-No Python needed.
+No Python needed. The loop is Jason Titus's work (MIT,
+[sliderforthewin/Looped-Qwen4-35B-A3B](https://huggingface.co/sliderforthewin/Looped-Qwen4-35B-A3B)); the loop file is his weights converted to GGUF,
+also at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwen4).
 
 ## What you need
 
@@ -9,7 +11,7 @@ No Python needed.
   [releases](https://github.com/internet-projects/looped-qwen4/releases):
   `macos-arm64-metal`, `win-x64-vulkan` (AMD, Intel, NVIDIA), `win-x64-cuda12`, `win-x64-cpu`,
   `linux-x64-vulkan`, `linux-x64-cuda12`, `linux-x64-cpu`.
-- **The loop file** `looped-qwen4-loop.gguf` (~24 MB). It is inside every zip.
+- **The loop file** `looped-qwen4-loop.gguf` (94 MB). It is inside every zip, and at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwen4).
 - **A Qwen4-35B-A3B GGUF.** We suggest ours, [`netprojects/Qwen4-35B-A3B-GGUF`](https://huggingface.co/netprojects/Qwen4-35B-A3B-GGUF)
   (`Q4_K_XL` by default; `IQ2_M`, `Q2_K_XL`, `IQ3_XXS`, `Q3_K_XL`, `Q4_K_M`, `Q5_K_XL`, `Q6_K_XL`, `Q8_0` too).
   Any other publisher's Qwen4-35B-A3B GGUF works as well, unchanged; it keeps working in LM Studio, Ollama
