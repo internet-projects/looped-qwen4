@@ -60,7 +60,14 @@ def loop_file(path: Optional[str] = None, loop_dir: Optional[str] = None, allow_
 
 # Prebuilt patched llama-server, made by .github/workflows/llama-build.yml in the tool's GitHub repo.
 LLAMA_RELEASE_REPO = os.environ.get("LOOPED_QWEN4_LLAMA_REPO", "internet-projects/looped-qwen4")
-LLAMA_RELEASE_TAG = os.environ.get("LOOPED_QWEN4_LLAMA_TAG", "llama-4066b9d-loop4")
+# The tag shipped with this version of the tool. At start the runner looks for a newer patched build
+# (newest llama-<sha>-loop<N> release that has this machine's zip) and uses it; offline, or with
+# LOOPED_QWEN4_NO_UPDATE=1, it uses the newest build already cached, else this tag.
+# LOOPED_QWEN4_LLAMA_TAG pins one release and turns the check off.
+LLAMA_RELEASE_TAG_PINNED = "llama-4066b9d-loop4"
+LLAMA_RELEASE_TAG = os.environ.get("LOOPED_QWEN4_LLAMA_TAG", LLAMA_RELEASE_TAG_PINNED)
+_TAG_RE = r"^llama-[0-9a-f]+-loop[0-9]+$"
+_UPDATE_CHECK_SECONDS = 24 * 3600
 VARIANTS = ("macos-arm64-metal", "linux-x64-cpu", "linux-x64-vulkan", "linux-x64-cuda12",
             "win-x64-cpu", "win-x64-vulkan", "win-x64-cuda12")
 
@@ -89,6 +96,69 @@ def pick_variant() -> str:
     return f"{os_}-x64-vulkan" if vk else f"{os_}-x64-cpu"
 
 
+def _cache_dir() -> Path:
+    return Path(os.environ.get("LOOPED_QWEN4_CACHE", Path.home() / ".cache" / "looped-qwen4"))
+
+
+def _newest_release_tag(variant: str) -> Optional[str]:
+    """Newest published llama-<sha>-loop<N> release with this variant's zip and SHA256SUMS.
+    Asked at most once a day (answer kept in the cache); None if GitHub cannot be reached."""
+    import re
+    state = _cache_dir() / "llama" / "latest.json"
+    try:
+        st = json.loads(state.read_text())
+        if time.time() - st["checked"] < _UPDATE_CHECK_SECONDS and st.get("variant") == variant:
+            return st["tag"]
+    except Exception:
+        pass
+    url = f"https://api.github.com/repos/{LLAMA_RELEASE_REPO}/releases?per_page=30"
+    try:
+        req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
+                                                   "User-Agent": "looped-qwen4"})
+        rels = json.load(urllib.request.urlopen(req, timeout=8))
+    except Exception:
+        return None
+    zipname = f"looped-qwen4-llama-{variant}.zip"
+    ok = [r for r in rels
+          if not r.get("draft") and re.match(_TAG_RE, r.get("tag_name", ""))
+          and {zipname, "SHA256SUMS"} <= {a.get("name") for a in r.get("assets", [])}]
+    if not ok:
+        return None
+    tag = max(ok, key=lambda r: r.get("published_at") or "")["tag_name"]
+    try:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text(json.dumps({"tag": tag, "variant": variant, "checked": time.time()}))
+    except OSError:
+        pass
+    return tag
+
+
+def _newest_cached_tag(variant: str, exe: str) -> Optional[str]:
+    """Offline fallback: the most recently unpacked build of this variant in the cache."""
+    import re
+    root = _cache_dir() / "llama"
+    best = None
+    for d in root.glob(f"*-{variant}") if root.is_dir() else []:
+        tag = d.name[: -len(variant) - 1]
+        if re.match(_TAG_RE, tag) and (d / exe).is_file():
+            if best is None or d.stat().st_mtime > best[1]:
+                best = (tag, d.stat().st_mtime)
+    return best[0] if best else None
+
+
+def release_tag(variant: str, exe: str) -> str:
+    if "LOOPED_QWEN4_LLAMA_TAG" in os.environ:
+        return LLAMA_RELEASE_TAG
+    if os.environ.get("LOOPED_QWEN4_NO_UPDATE") != "1":
+        tag = _newest_release_tag(variant)
+        if tag:
+            return tag
+    pinned_dir = _cache_dir() / "llama" / f"{LLAMA_RELEASE_TAG_PINNED}-{variant}"
+    if (pinned_dir / exe).is_file():
+        return LLAMA_RELEASE_TAG_PINNED
+    return _newest_cached_tag(variant, exe) or LLAMA_RELEASE_TAG_PINNED
+
+
 def download_llama_server(variant: Optional[str] = None) -> str:
     """Download (once) the prebuilt patched llama-server for this machine from the GitHub release,
     check its sha256 against the release's SHA256SUMS, unpack into ~/.cache/looped-qwen4/llama/."""
@@ -96,18 +166,18 @@ def download_llama_server(variant: Optional[str] = None) -> str:
     import zipfile
     variant = variant or pick_variant()
     exe = "llama-server.exe" if variant.startswith("win") else "llama-server"
-    cache = Path(os.environ.get("LOOPED_QWEN4_CACHE", Path.home() / ".cache" / "looped-qwen4"))
-    dest = cache / "llama" / f"{LLAMA_RELEASE_TAG}-{variant}"
+    tag = LLAMA_RELEASE_TAG if os.environ.get("LOOPED_QWEN4_LLAMA_URL") else release_tag(variant, exe)
+    dest = _cache_dir() / "llama" / f"{tag}-{variant}"
     if (dest / exe).is_file():
         return str(dest / exe)
     base = os.environ.get("LOOPED_QWEN4_LLAMA_URL") or \
-        f"https://github.com/{LLAMA_RELEASE_REPO}/releases/download/{LLAMA_RELEASE_TAG}"
+        f"https://github.com/{LLAMA_RELEASE_REPO}/releases/download/{tag}"
     name = f"looped-qwen4-llama-{variant}.zip"
     print(f"[looped-qwen4] downloading the patched llama-server ({variant}) from {base}", file=sys.stderr)
     sums = urllib.request.urlopen(f"{base}/SHA256SUMS", timeout=60).read().decode()
     want = next((l.split()[0] for l in sums.splitlines() if l.strip().endswith(name)), None)
     if not want:
-        raise RuntimeError(f"{name} is not in release {LLAMA_RELEASE_TAG}")
+        raise RuntimeError(f"{name} is not in release {tag}")
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.parent / (name + ".part")
     with urllib.request.urlopen(f"{base}/{name}", timeout=600) as r, open(tmp, "wb") as f:

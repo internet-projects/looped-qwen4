@@ -167,7 +167,8 @@ jobs:
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: Patched llama-server ${{ github.event.inputs.tag || github.ref_name }}
-          prerelease: true
+          prerelease: false
+          make_latest: true
           body: |
             llama.cpp ${{ env.LLAMA_BASE }} with the qwen4exp loop patch (`llama.cpp/qwen4exp-loop.patch` in this repo).
             Download the zip for your machine, unpack, and run any Qwen4-35B-A3B GGUF with the loop:

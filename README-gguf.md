@@ -8,7 +8,7 @@ also at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwe
 ## What you need
 
 - **Our patched llama.cpp.** Stock llama.cpp cannot run the loop. Download the zip for your machine from the
-  [releases](https://github.com/internet-projects/looped-qwen4/releases):
+  [latest release](https://github.com/internet-projects/looped-qwen4/releases/latest):
   `macos-arm64-metal`, `win-x64-vulkan` (AMD, Intel, NVIDIA), `win-x64-cuda12`, `win-x64-cpu`,
   `linux-x64-vulkan`, `linux-x64-cuda12`, `linux-x64-cpu`.
 - **The loop file** `looped-qwen4-loop.gguf` (94 MB). It is inside every zip, and at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwen4).
@@ -53,6 +53,8 @@ The log shows `qwen4exp loop: N passes over layers [12, 28) ...` when the loop i
 - **A repeated token (`!!!!`) with `--loop 2` or `--loop 3`:** builds before `llama-4066b9d-loop4` did this when the
   experts sit in system memory (`--fit`, `--cpu-moe`, `--n-cpu-moe`, `--moe-cache-mib`) and the prompt is 32 tokens or longer.
   Fixed in release `llama-4066b9d-loop4`. On an older build, add `--no-op-offload` (slower prompt processing).
+  The tool from 0.2.1 on moves to new builds by itself; on 0.2.0, update the tool once:
+  `pip install -U "looped-qwen4-mlx[gguf] @ git+https://github.com/internet-projects/looped-qwen4"`.
 
 ## Credits
 

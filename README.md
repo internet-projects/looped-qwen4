@@ -119,6 +119,10 @@ pip install "looped-qwen4-mlx[gguf] @ git+https://github.com/internet-projects/l
 looped-qwen4 serve --model Qwen4-35B-A3B-Q4_K_XL.gguf --passes 2 --port 8000 --parallel 4
 ```
 
+The tool picks up new patched builds by itself: once a day it checks for the newest release and downloads it
+when it changes (offline it keeps the build it has). Pin one with `LOOPED_QWEN4_LLAMA_TAG=llama-4066b9d-loop4`, or
+turn the check off with `LOOPED_QWEN4_NO_UPDATE=1`.
+
 Force a build with `LOOPED_QWEN4_LLAMA_VARIANT=win-x64-vulkan` (etc.). A stock llama.cpp cannot run
 the loop: the tool detects that and stops with a clear message.
 
