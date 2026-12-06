@@ -48,6 +48,12 @@ The log shows `qwen4exp loop: N passes over layers [12, 28) ...` when the loop i
 - Build it yourself: `git apply qwen4exp-loop.patch` on llama.cpp `4066b9d`, then build as usual
   (Metal, CUDA, Vulkan or CPU).
 
+## Troubleshooting
+
+- **A repeated token (`!!!!`) with `--loop 2` or `--loop 3`:** builds before `llama-4066b9d-loop4` did this when the
+  experts sit in system memory (`--fit`, `--cpu-moe`, `--n-cpu-moe`, `--moe-cache-mib`) and the prompt is 32 tokens or longer.
+  Fixed in release `llama-4066b9d-loop4`. On an older build, add `--no-op-offload` (slower prompt processing).
+
 ## Credits
 
 Loop method and loop weights: Jason Titus (`jasontitus/loopedqwen`, `sliderforthewin/Looped-Qwen4-35B-A3B`

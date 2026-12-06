@@ -116,17 +116,43 @@ index 9e7eb99..d7c47e9 100644
      LLM_TENSOR_STREAM_EMBD,
      LLM_TENSOR_DEPTH_MEM_STATE_WRITE,
      LLM_TENSOR_DEPTH_MEM_META_WRITE,
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index 54b30f8..4230f71 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -3210,7 +3210,7 @@ bool llama_context::sched_copy_experts(ggml_backend_t backend, const ggml_tensor
+ 
+     // Later loop passes can select different experts from the same device copy.
+     // TODO: copy only the experts needed by each pass (see #32807 and #32809).
+-    if (lctx->model.arch == LLM_ARCH_INKLING2_LOOP) {
++    if (lctx->model.arch == LLM_ARCH_INKLING2_LOOP || lctx->model.shares_layer_weights()) {
+         return false;
+     }
+ 
+diff --git a/src/llama-model.h b/src/llama-model.h
+index 768e513..6b7605e 100644
+--- a/src/llama-model.h
++++ b/src/llama-model.h
+@@ -1081,6 +1081,7 @@ struct llama_model {
+ 
+     // optional, runs after the scale pass
+     virtual void post_arch_tensors(llama_model_loader &) {}
++    virtual bool shares_layer_weights() const { return false; }
+ 
+ protected:
+     llama_model_params params;
 diff --git a/src/models/models.h b/src/models/models.h
-index ebb1f21..d38c75d 100644
+index ebb1f21..0e0deb7 100644
 --- a/src/models/models.h
 +++ b/src/models/models.h
-@@ -3253,6 +3253,39 @@ struct llama_model_qwen4exp : public llama_model_base {
+@@ -3253,6 +3253,40 @@ struct llama_model_qwen4exp : public llama_model_base {
          graph_mtp(const llm_graph_params & params);
      };
  
 +    // optional recurrent depth (Open-Channel v4 loop): the core [loop_start, loop_end) runs loop_passes times,
 +    // later passes get their own cache slots after the physical layers and share the physical weights
 +    void post_arch_tensors(llama_model_loader & ml) override;
++    bool shares_layer_weights() const override { return loop_passes > 1; }
 +    void load_phys_tensors(llama_model_loader & ml);
 +    int  layer_phys(int il) const { return il < n_phys ? il : (int) loop_start + (il - n_phys) % (int) (loop_end - loop_start); }
 +
