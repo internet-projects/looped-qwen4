@@ -1,0 +1,69 @@
+# Loop-only release: when only the loop file (or the docs in the zips) changes, take an earlier release's 7 zips,
+# put the new loop file + README/LICENSE/NOTICE into each, re-zip, and publish a new release as Latest. The
+# llama-server binaries are copied unchanged, so nothing is compiled (a few minutes instead of ~1.5 h).
+# Full builds (llama-build.yml) are only needed when llama.cpp/qwen4exp-loop.patch or the llama.cpp base changes.
+# Run: "Run workflow" by hand, e.g. base_tag=llama-4066b9d-loop4, tag=llama-4066b9d-loop5.
+name: loop-only release (repack)
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_tag:
+        description: "release whose llama-server zips are reused (e.g. llama-4066b9d-loop4)"
+        required: true
+      tag:
+        description: "new release tag (llama-<base>-loop<N>)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  repack:
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE: ${{ github.event.inputs.base_tag }}
+      TAG: ${{ github.event.inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Loop file (from netprojects/Looped-Qwen4, else the pinned upstream revision)
+        run: |
+          pip install numpy "gguf>=0.17" huggingface_hub
+          LOOPED_QWEN4_CACHE=$PWD/cache python -m looped_qwen4_mlx.cli gguf-make-loop looped-qwen4-loop.gguf
+          sha256sum looped-qwen4-loop.gguf
+      - name: Reuse the base release's zips
+        run: |
+          mkdir -p base dist
+          gh release download "$BASE" -R "$GITHUB_REPOSITORY" -D base -p 'looped-qwen4-llama-*.zip' -p SHA256SUMS
+          (cd base && sha256sum -c --ignore-missing SHA256SUMS)
+          n=$(ls base/looped-qwen4-llama-*.zip | wc -l); [ "$n" = 7 ] || { echo "expected 7 zips, got $n"; exit 1; }
+          for z in base/looped-qwen4-llama-*.zip; do
+            name=$(basename "$z"); d=work/${name%.zip}; mkdir -p "$d"
+            unzip -q "$z" -d "$d"
+            ls "$d"/llama-server "$d"/llama-server.exe 2>/dev/null | head -1 | grep -q . || { echo "no llama-server in $name"; exit 1; }
+            cp looped-qwen4-loop.gguf "$d"/
+            cp README-gguf.md "$d"/README.md; cp LICENSE "$d"/LICENSE; cp NOTICE.md "$d"/NOTICE.md
+            printf 'repacked from %s: same llama-server, new loop file\n' "$BASE" >> "$d"/BUILD.txt
+            (cd "$d" && zip -qr "$GITHUB_WORKSPACE/dist/$name" .)
+          done
+          cp looped-qwen4-loop.gguf dist/
+          cd dist && sha256sum *.zip looped-qwen4-loop.gguf > SHA256SUMS && cat SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag }}
+          name: Patched llama-server ${{ github.event.inputs.tag }}
+          prerelease: false
+          make_latest: true
+          body: |
+            Same patched llama-server as ${{ github.event.inputs.base_tag }} (binaries unchanged), with a new loop file.
+            Download the zip for your machine, unpack, and run any Qwen4-35B-A3B GGUF with the loop:
+            `llama-server -m Qwen4-35B-A3B-<quant>.gguf --loop-file looped-qwen4-loop.gguf --loop 3 --jinja`
+            (`--loop 1` = plain model). The loop file is in every zip.
+            Loop weights: Jason Titus, sliderforthewin/Looped-Qwen4-35B-A3B (MIT), converted to GGUF, values unchanged.
+          files: |
+            dist/*.zip
+            dist/looped-qwen4-loop.gguf
+            dist/SHA256SUMS

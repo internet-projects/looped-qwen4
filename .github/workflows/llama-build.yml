@@ -2,7 +2,8 @@
 # attaches the zips + loop file + SHA256SUMS to a GitHub release. The looped-qwen4 tool downloads the right zip
 # on first use of a .gguf model (looped_qwen4_mlx/gguf_runner.py: LLAMA_RELEASE_TAG must match the tag pushed here).
 # Dependencies follow llama.cpp's own release workflow (.github/workflows/release.yml at the pinned base).
-# Run: push a tag like llama-4066b9d-loop1, or "Run workflow" by hand with that tag.
+# Run: push a tag like llama-4066b9d-loop1, or "Run workflow" by hand with that tag. Only the loop file changed?
+# Use llama-repack.yml instead (reuses an earlier release's binaries, no compile).
 name: patched llama-server
 
 on:
@@ -172,8 +173,8 @@ jobs:
           body: |
             llama.cpp ${{ env.LLAMA_BASE }} with the qwen4exp loop patch (`llama.cpp/qwen4exp-loop.patch` in this repo).
             Download the zip for your machine, unpack, and run any Qwen4-35B-A3B GGUF with the loop:
-            `llama-server -m Qwen4-35B-A3B-<quant>.gguf --loop-file looped-qwen4-loop.gguf --loop 2 --jinja`
-            (`--loop 1` = plain model, `--loop 3` = deepest). The loop file is in every zip.
+            `llama-server -m Qwen4-35B-A3B-<quant>.gguf --loop-file looped-qwen4-loop.gguf --loop 3 --jinja`
+            (`--loop 1` = plain model, `--loop 2` = lighter). The loop file is in every zip.
             Loop weights: Jason Titus, sliderforthewin/Looped-Qwen4-35B-A3B (MIT), converted to GGUF, values unchanged.
           files: |
             dist/*.zip
