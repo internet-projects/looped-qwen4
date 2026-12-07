@@ -7,10 +7,10 @@ the pinned loop files and cached in ~/.cache/looped-qwen4.
 
   looped-qwen4 gguf-make-loop [looped-qwen4-loop.gguf]      # the loop file alone, for llama-server --shard
   looped-qwen4 gguf-add-loop in.gguf out.gguf               # or: one file with the loop inside
-  looped-qwen4 generate --passes 2 --prompt "..."            # our build for this machine
-  looped-qwen4 generate --model <4bit | Q3_K_XL | MLX folder | HF repo | file.gguf> --passes 2 --prompt "..."
-  looped-qwen4 chat     --model ... --passes 2
-  looped-qwen4 serve    --model ... --passes 2 --port 8090
+  looped-qwen4 generate --passes 3 --prompt "..."            # our build for this machine
+  looped-qwen4 generate --model <4bit | Q3_K_XL | MLX folder | HF repo | file.gguf> --passes 3 --prompt "..."
+  looped-qwen4 chat     --model ... --passes 3
+  looped-qwen4 serve    --model ... --passes 3 --port 8090
 """
 from __future__ import annotations
 
@@ -24,10 +24,10 @@ def _common(p):
                    help="MLX folder / HF repo, a .gguf (path or repo:file), or a short name: 3bit, 4bit, 5bit "
                         "(our LayerFit MLX) or Q4_K_XL, Q3_K_XL, ... (our GGUF). Default: picked for this machine")
     p.add_argument("--gguf", action="store_true", help="with no --model: use our default GGUF even on a Mac")
-    p.add_argument("--passes", type=int, default=2, choices=(1, 2, 3),
-                   help="1 = plain model, 2 = recommended loop, 3 = deepest (default 2)")
+    p.add_argument("--passes", type=int, default=3, choices=(1, 2, 3),
+                   help="1 = plain model, 2 = lighter loop, 3 = default loop (v2.2 re-test setting)")
     p.add_argument("--loopcd-omega", type=float, default=None,
-                   help="LoopCD strength (default 0.20 at 2 passes, 0.15 at 3; 0 = off). MLX: while thinking only")
+                   help="LoopCD strength (default 0 = off, as in the v2.2 re-test). MLX: while thinking only")
     p.add_argument("--loop-dir", default=None, help="use local loop files instead of the pinned download")
     p.add_argument("--offline", action="store_true", help="never download loop files")
     p.add_argument("--backend", default="auto", choices=("auto", "omlx", "mlx-vlm"))
@@ -174,6 +174,8 @@ def main(argv=None):
     sub.add_parser("gguf-make-loop", help="write the ~24 MB loop-only GGUF for llama-server --shard", add_help=False)
     if argv is None:
         argv = sys.argv[1:]
+    from .selfupdate import maybe_update
+    maybe_update(list(argv))  # once a day: newer tool on GitHub -> upgrade and re-run
     if argv and argv[0] == "gguf-add-loop":
         from .gguf_loop import main as add_main
         return add_main(argv[1:])

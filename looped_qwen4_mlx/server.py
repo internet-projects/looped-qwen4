@@ -17,7 +17,7 @@ from .engine import GenConfig, LoopedQwen4
 
 
 def make_server(engine: LoopedQwen4, host: str = "127.0.0.1", port: int = 8090, model_name: str = "looped-qwen4",
-                default_passes: int = 2, default_omega=None, max_tokens_cap: int = 32768):
+                default_passes: int = 3, default_omega=None, max_tokens_cap: int = 32768):
     lock = threading.Lock()
 
     class H(BaseHTTPRequestHandler):

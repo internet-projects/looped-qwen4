@@ -1,5 +1,16 @@
 # looped-qwen4
 
+> **Status (7 Dec 2026): experimental.** After independent re-tests of v1.0, Jason Titus retrained the loop adapter
+> as v2.2, which this tool now uses (revision `bdabe89e`). In his controlled re-test, 3 passes tie plain Qwen4 overall
+> (82.6% vs 82.0%). On planning and bug fixing they use about half the thinking tokens; on open-ended math and
+> competition coding they save almost nothing and take about 1.8x the time. He suggests 3 passes for agent, tool and
+> bug-fix work and plain Qwen4 (`--passes 1`) for olympiad math and competition code. Details: his
+> [v2.2 scorecard](https://huggingface.co/sliderforthewin/Looped-Qwen4-35B-A3B).
+> Default: 3 passes, LoopCD off, as in Jason's v2.2 re-test.
+>
+> Installed before 7 Dec? Update once: `pip install -U "looped-qwen4-mlx[gguf] @ git+https://github.com/internet-projects/looped-qwen4"`
+> (add `mlx` to the brackets on a Mac). From 0.2.2 on the tool updates itself.
+
 > **The loop is Jason Titus's work.** He designed and trained the looped (recurrent-depth) adapter for
 > Qwen4-35B-A3B and released it under MIT ([sliderforthewin/Looped-Qwen4-35B-A3B](https://huggingface.co/sliderforthewin/Looped-Qwen4-35B-A3B),
 > [write-up](https://blog.tiltastech.com/projects/looped-qwen4-35b-recurrent-depth), [jasontitus/loopedqwen](https://github.com/jasontitus/loopedqwen)).
@@ -7,11 +18,11 @@
 > Loop files mirrored at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwen4).
 
 **Two ways in:** Mac with MLX builds -> this page (`looped-qwen4` Python tool). Any machine with GGUF builds ->
-[README-gguf.md](README-gguf.md) (patched llama.cpp, no Python: `llama-server -m model.gguf --loop-file looped-qwen4-loop.gguf --loop 2`).
+[README-gguf.md](README-gguf.md) (patched llama.cpp, no Python: `llama-server -m model.gguf --loop-file looped-qwen4-loop.gguf --loop 3`).
 
 Run any MLX or GGUF build of Qwen4-35B-A3B with **2 or 3 passes** through its middle ("core") layers.
-The base weights stay as they are; a small set of loop files (24 MB for MLX, 94 MB as one F32 GGUF file) (Jason Titus's Open-Channel v4 release,
-MIT, `sliderforthewin/Looped-Qwen4-35B-A3B`, pinned revision `7b08957d`) adds the small mixing
+The base weights stay as they are; a small set of loop files (24 MB for MLX, 94 MB as one F32 GGUF file) (Jason Titus's v2.2 release,
+MIT, `sliderforthewin/Looped-Qwen4-35B-A3B`, pinned revision `bdabe89e`) adds the small mixing
 layers between passes. `--passes 1` is the plain model, bit for bit.
 
 One front, two engines. The tool picks the engine from the model you give it:
@@ -36,11 +47,11 @@ Not on PyPI. The MLX engine can also use oMLX's Python (see below).
 ## Command line
 
 ```bash
-# one prompt, 2 passes (the default and the recommended setting), with our build for this machine
+# one prompt, 3 passes (the default), with our build for this machine
 looped-qwen4 generate --prompt "Prove that sqrt(2) is irrational."
 
 # interactive chat; type /passes 1|2|3 to switch on the fly, /reset, /quit
-looped-qwen4 chat --passes 3
+looped-qwen4 chat --passes 1
 ```
 
 ### Which build
@@ -59,7 +70,7 @@ Short names pick another of our builds: `--model 3bit|4bit|5bit` (LayerFit MLX) 
 build works too: `--model ~/models/Qwen4-35B-A3B-MLX-4bit`, `--model some-org/some-repo`,
 `--model file.gguf` or `--model repo:file.gguf`.
 
-Useful flags: `--passes 1|2|3`, `--loopcd-omega` (default 0.20 at 2 passes, 0.15 at 3; on MLX applied only
+Useful flags: `--passes 1|2|3`, `--loopcd-omega` (default 0 = off; on MLX applied only
 while the model is thinking), `--no-think`, `--hide-thinking`, `--max-tokens`, `--temperature/--top-p/--top-k`,
 `--loop-dir` (use local loop files), `--offline`, `--backend auto|omlx|mlx-vlm`, `--memory-limit-gb`.
 
@@ -68,7 +79,7 @@ Measured on an M5 Max (LayerFit MLX 4-bit, ~21 GB peak): 90 / 68 / 54 tok/s at 1
 ## Server
 
 ```bash
-looped-qwen4 serve --passes 2 --port 8090        # or --model 4bit, --model Q4_K_XL, ...
+looped-qwen4 serve --passes 3 --port 8090        # or --model 4bit, --model Q4_K_XL, ...
 ```
 
 - `POST /v1/chat/completions` (streaming or not). Thinking comes back as `reasoning_content`,
@@ -107,7 +118,7 @@ nothing is copied or changed. Without the loop file, or with 1 pass, the model r
 
 The patch is `llama.cpp/qwen4exp-loop.patch` (4 files, ~400 lines, against upstream llama.cpp
 `4066b9d`). It only touches the Qwen4 model code, so it works on every llama.cpp backend: Metal (Mac),
-CUDA (NVIDIA), Vulkan (AMD, Intel, NVIDIA) and CPU.
+CUDA, Vulkan and CPU.
 
 **Easiest:** nothing to build. The first time you run a `.gguf`, the tool downloads the prebuilt patched
 `llama-server` for your machine from this repo's GitHub release (macOS Metal; Linux and Windows with CUDA,
@@ -116,11 +127,12 @@ Vulkan or CPU, picked automatically; sha256 checked), plus the loop file, and ca
 
 ```bash
 pip install "looped-qwen4-mlx[gguf] @ git+https://github.com/internet-projects/looped-qwen4"
-looped-qwen4 serve --model Qwen4-35B-A3B-Q4_K_XL.gguf --passes 2 --port 8000 --parallel 4
+looped-qwen4 serve --model Qwen4-35B-A3B-Q4_K_XL.gguf --passes 3 --port 8000 --parallel 4
 ```
 
-The tool picks up new patched builds by itself: once a day it checks for the newest release and downloads it
-when it changes (offline it keeps the build it has). Pin one with `LOOPED_QWEN4_LLAMA_TAG=llama-4066b9d-loop4`, or
+The tool keeps itself current: once a day it checks GitHub and, when we publish a new version, upgrades itself
+(pip) and picks up the newest patched build; the loop files always come from the newest
+[netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwen4). Offline it keeps what it has. Pin one with `LOOPED_QWEN4_LLAMA_TAG=llama-4066b9d-loop4`, or
 turn the check off with `LOOPED_QWEN4_NO_UPDATE=1`.
 
 Force a build with `LOOPED_QWEN4_LLAMA_VARIANT=win-x64-vulkan` (etc.). A stock llama.cpp cannot run
@@ -137,17 +149,17 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j --target lla
 
 # 2a. this tool with your build (or set LOOPED_QWEN4_LLAMA_DIR)
 export LOOPED_QWEN4_LLAMA_DIR=/path/to/llama.cpp/build/bin
-looped-qwen4 chat  --model Qwen4-35B-A3B-Q4_K_XL.gguf --passes 2
-looped-qwen4 serve --model Qwen4-35B-A3B-Q4_K_XL.gguf --passes 2 --port 8000 --parallel 4
+looped-qwen4 chat  --model Qwen4-35B-A3B-Q4_K_XL.gguf --passes 3
+looped-qwen4 serve --model Qwen4-35B-A3B-Q4_K_XL.gguf --passes 3 --port 8000 --parallel 4
 
 # 2b. or llama-server directly with the loop file
 looped-qwen4 gguf-make-loop looped-qwen4-loop.gguf          # once, 94 MB
 llama-server -m Qwen4-35B-A3B-Q4_K_XL.gguf --shard looped-qwen4-loop.gguf --jinja --reasoning-format deepseek
-#   3 passes: add --override-kv qwen4exp.loop.count=int:3 --override-kv qwen4exp.loop.cd_omega=float:0.15
+#   2 passes: add --override-kv qwen4exp.loop.count=int:2
 #   plain:    --override-kv qwen4exp.loop.count=int:1 (or leave out --shard)
 ```
 
-The loop file defaults to 2 passes. The server log shows `qwen4exp loop: N passes over layers [12, 28) ...`
+The loop file defaults to 3 passes, LoopCD off. The server log shows `qwen4exp loop: N passes over layers [12, 28) ...`
 when the loop is on; the tool checks for that line and stops with a clear error if the llama.cpp build is
 not patched. (`looped-qwen4 gguf-add-loop in.gguf out.gguf` still makes a single file with the loop
 inside, if you prefer one file; that file then only loads in the patched llama.cpp.)
@@ -156,8 +168,8 @@ Differences from the MLX engine:
 
 - The pass count is fixed per server process; a request's `loop_passes` field cannot change it. Run two
   servers to offer 2 and 3 passes side by side.
-- LoopCD (`loop.cd_omega`) applies to every token, not only while thinking. Default 0 (off); the
-  publisher's 3-pass setting is 0.15.
+- LoopCD (`loop.cd_omega`) applies to every token, not only while thinking. Default 0 (off), as in the
+  publisher's v2.2 re-test.
 - Several requests at once (`--parallel N`) and llama.cpp's prompt cache work. Each extra pass adds its own
   cache for the 16 core layers.
 - MTP is off while looping (a GGUF that contains the MTP block still loads; the block is ignored).
@@ -175,8 +187,7 @@ Differences from the MLX engine:
 | 2 | 68 tok/s / 20.9 GB | 64 tok/s / 24.4 GB |
 | 3 | 54 tok/s / 21.0 GB | 50 tok/s / 24.9 GB |
 
-The loop costs speed and almost no memory. Quality gains are Jason Titus's own claims (vLLM, FP8) and Sushi's
-small coding check; not yet measured on our quants.
+The loop costs speed and almost no memory. For quality, see the status note at the top and Jason Titus's v2.2 scorecard.
 
 ## Limits
 

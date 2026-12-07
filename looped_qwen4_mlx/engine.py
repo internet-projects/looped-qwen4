@@ -20,7 +20,7 @@ from .loop import LoopSidecar, enable_loop, set_loopcd_active
 from .sidecar import resolve_sidecar
 
 QWEN4_STOP_IDS = (248044, 248046)  # <|im_end|>, <|endoftext|> in the Qwen4 vocab
-DEFAULT_OMEGA = {1: 0.0, 2: 0.20, 3: 0.15}  # LoopCD strength of the publisher's recipes (scorecard 2026-12-04)
+DEFAULT_OMEGA = {1: 0.0, 2: 0.0, 3: 0.0}  # LoopCD off by default (publisher's v2.2 re-test); --loopcd-omega turns it on
 
 
 @dataclass

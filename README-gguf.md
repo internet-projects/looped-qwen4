@@ -1,5 +1,13 @@
 # Looped Qwen4-35B-A3B on GGUF (llama.cpp)
 
+> **Status (7 Dec 2026): experimental.** After independent re-tests of v1.0, Jason Titus retrained the loop adapter
+> as v2.2, which the loop file now carries (revision `bdabe89e`). In his controlled re-test, 3 passes tie plain Qwen4 overall
+> (82.6% vs 82.0%). On planning and bug fixing they use about half the thinking tokens; on open-ended math and
+> competition coding they save almost nothing and take about 1.8x the time. He suggests 3 passes for agent, tool and
+> bug-fix work and plain Qwen4 (`--passes 1`) for olympiad math and competition code. Details: his
+> [v2.2 scorecard](https://huggingface.co/sliderforthewin/Looped-Qwen4-35B-A3B).
+> Default: 3 passes, LoopCD off, as in Jason's v2.2 re-test.
+
 Run any Qwen4-35B-A3B GGUF (ours or any other publisher's) with 2 or 3 passes through its core layers.
 No Python needed. The loop is Jason Titus's work (MIT,
 [sliderforthewin/Looped-Qwen4-35B-A3B](https://huggingface.co/sliderforthewin/Looped-Qwen4-35B-A3B)); the loop file is his weights converted to GGUF,
@@ -9,7 +17,7 @@ also at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwe
 
 - **Our patched llama.cpp.** Stock llama.cpp cannot run the loop. Download the zip for your machine from the
   [latest release](https://github.com/internet-projects/looped-qwen4/releases/latest):
-  `macos-arm64-metal`, `win-x64-vulkan` (AMD, Intel, NVIDIA), `win-x64-cuda12`, `win-x64-cpu`,
+  `macos-arm64-metal`, `win-x64-vulkan`, `win-x64-cuda12`, `win-x64-cpu`,
   `linux-x64-vulkan`, `linux-x64-cuda12`, `linux-x64-cpu`.
 - **The loop file** `looped-qwen4-loop.gguf` (94 MB). It is inside every zip, and at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwen4).
 - **A Qwen4-35B-A3B GGUF.** We suggest ours, [`netprojects/Qwen4-35B-A3B-GGUF`](https://huggingface.co/netprojects/Qwen4-35B-A3B-GGUF)
@@ -21,18 +29,18 @@ also at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwe
 
 ```bash
 # downloads our Q4_K_XL on first run
-llama-server -hf netprojects/Qwen4-35B-A3B-GGUF:Q4_K_XL --loop-file looped-qwen4-loop.gguf --loop 2 --jinja -ngl 99
+llama-server -hf netprojects/Qwen4-35B-A3B-GGUF:Q4_K_XL --loop-file looped-qwen4-loop.gguf --loop 3 --jinja -ngl 99
 
 # or a GGUF you already have
-llama-server -m Qwen4-35B-A3B-Q4_K_XL.gguf --loop-file looped-qwen4-loop.gguf --loop 2 --jinja -ngl 99
+llama-server -m Qwen4-35B-A3B-Q4_K_XL.gguf --loop-file looped-qwen4-loop.gguf --loop 3 --jinja -ngl 99
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--loop 1` | plain model (same output as without the loop file) |
-| `--loop 2` | recommended loop, LoopCD 0.20 (default when `--loop-file` is given) |
-| `--loop 3` | deepest loop, LoopCD 0.15 |
-| `--loop-cd W` | LoopCD strength (0 = off; defaults are the publisher's settings) |
+| `--loop 2` | lighter loop |
+| `--loop 3` | deepest loop (default when `--loop-file` is given) |
+| `--loop-cd W` | LoopCD strength (default 0 = off, as in the v2.2 re-test) |
 | `--loop-file F` | the loop file (same as `--shard F`) |
 
 Everything else is normal `llama-server` (OpenAI-compatible API, `--parallel`, prompt cache, chat apps).
@@ -53,11 +61,11 @@ The log shows `qwen4exp loop: N passes over layers [12, 28) ...` when the loop i
 - **A repeated token (`!!!!`) with `--loop 2` or `--loop 3`:** builds before `llama-4066b9d-loop4` did this when the
   experts sit in system memory (`--fit`, `--cpu-moe`, `--n-cpu-moe`, `--moe-cache-mib`) and the prompt is 32 tokens or longer.
   Fixed in release `llama-4066b9d-loop4`. On an older build, add `--no-op-offload` (slower prompt processing).
-  The tool from 0.2.1 on moves to new builds by itself; on 0.2.0, update the tool once:
+  The tool from 0.2.2 on updates itself; on an older version, update it once:
   `pip install -U "looped-qwen4-mlx[gguf] @ git+https://github.com/internet-projects/looped-qwen4"`.
 
 ## Credits
 
 Loop method and loop weights: Jason Titus (`jasontitus/loopedqwen`, `sliderforthewin/Looped-Qwen4-35B-A3B`
-@ `7b08957d`, MIT). The loop file is his 2- and 3-pass weights converted to GGUF, values unchanged
+@ `bdabe89e` (v2.2), MIT). The loop file is his 2- and 3-pass weights converted to GGUF, values unchanged
 (rebuild it with `looped-qwen4 gguf-make-loop`). llama.cpp: MIT.

@@ -1,6 +1,6 @@
 """Add the loop files to a Qwen4-35B-A3B GGUF (for the patched llama.cpp, arch qwen4exp).
 
-  looped-qwen4 gguf-add-loop in.gguf out.gguf [--passes 2] [--bundles 2,3]
+  looped-qwen4 gguf-add-loop in.gguf out.gguf [--passes 3] [--bundles 2,3]
 
 Copies every key and tensor unchanged and adds, per bundle T (2 or 3 passes):
   loop{T}.entry_norm_s/norm_a.weight  [n_embd, hc]          1 + w
@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 ARCH = "qwen4exp"
-DEFAULT_OMEGA = {2: 0.20, 3: 0.15}  # LoopCD per pass count, from the publisher's scorecard
+DEFAULT_OMEGA = {2: 0.0, 3: 0.0}  # LoopCD off by default, as in the publisher's v2.2 re-test
 
 
 def read_safetensors(path: Path) -> dict:
@@ -114,20 +114,20 @@ def collect(bundle_dirs: list, hidden, hc, passes: int, omega: float):
     if passes not in counts and passes != 1:
         raise ValueError(f"no bundle for {passes} passes (have {counts})")
     start, end = starts.pop(), ends.pop()
-    # [start, end, default passes, LoopCD omega at 2..8 passes]; publisher's defaults 0.20 (T=2), 0.15 (T=3)
+    # [start, end, default passes, LoopCD omega at 2..8 passes]; default off (v2.2)
     om = [DEFAULT_OMEGA.get(T, 0.0) if omega is None else float(omega) for T in range(2, 9)]
     new["loop.info.weight"] = np.array([start, end, passes] + om, dtype=np.float32)
     return new, start, end, counts
 
 
-def make_loop_file(dst: str, bundle_dirs: list, passes: int = 2, omega=None, progress=print) -> None:
+def make_loop_file(dst: str, bundle_dirs: list, passes: int = 3, omega=None, progress=print) -> None:
     """A small GGUF with only the loop tensors. Load it next to ANY Qwen4-35B-A3B GGUF with the patched
     llama.cpp:  llama-server -m model.gguf --shard looped-qwen4-loop.gguf"""
     import gguf
     new, start, end, counts = collect(bundle_dirs, None, None, passes, omega)
     writer = gguf.GGUFWriter(dst, arch=ARCH)
     writer.add_type("looped-qwen4-loop")
-    writer.add_name("Looped Qwen4-35B-A3B loop files (Open-Channel v4, Jason Titus, MIT)")
+    writer.add_name("Looped Qwen4-35B-A3B loop files (v2.2, Jason Titus, MIT)")
     writer.add_uint32(f"{ARCH}.loop.count", passes)
     writer.add_uint32(f"{ARCH}.loop.start", start)
     writer.add_uint32(f"{ARCH}.loop.end", end)
@@ -141,7 +141,7 @@ def make_loop_file(dst: str, bundle_dirs: list, passes: int = 2, omega=None, pro
              f"core [{start}, {end}), bundles {sorted(counts)}, default passes {passes}")
 
 
-def add_loop(src: str, dst: str, bundle_dirs: list[Path], passes: int = 2, omega=None, progress=print) -> None:
+def add_loop(src: str, dst: str, bundle_dirs: list[Path], passes: int = 3, omega=None, progress=print) -> None:
     import gguf
 
     reader = gguf.GGUFReader(src)
@@ -194,10 +194,10 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("src")
     ap.add_argument("dst")
-    ap.add_argument("--passes", type=int, default=2, help="passes used when no override is given (default 2)")
+    ap.add_argument("--passes", type=int, default=3, help="passes used when no override is given (default 3)")
     ap.add_argument("--bundles", default="2,3", help="which loop bundles to embed (default 2,3)")
     ap.add_argument("--loop-dir", default=None, help="local folder with default_t2/ default_t3/ (else pinned download)")
-    ap.add_argument("--loopcd-omega", type=float, default=None, help="LoopCD strength baked in (default 0.20 at 2 passes, 0.15 at 3)")
+    ap.add_argument("--loopcd-omega", type=float, default=None, help="LoopCD strength baked in (default 0 = off)")
     a = ap.parse_args(argv)
     from .sidecar import resolve_sidecar
     dirs = [resolve_sidecar(int(T), None, a.loop_dir) for T in a.bundles.split(",")]
@@ -209,10 +209,10 @@ def main_make(argv=None):
     ap = argparse.ArgumentParser(prog="looped-qwen4 gguf-make-loop",
                                  description="Write the ~24 MB loop-only GGUF (load with llama-server --shard)")
     ap.add_argument("dst", nargs="?", default="looped-qwen4-loop.gguf")
-    ap.add_argument("--passes", type=int, default=2, help="passes used when no override is given (default 2)")
+    ap.add_argument("--passes", type=int, default=3, help="passes used when no override is given (default 3)")
     ap.add_argument("--bundles", default="2,3")
     ap.add_argument("--loop-dir", default=None, help="local folder with default_t2/ default_t3/ (else pinned download)")
-    ap.add_argument("--loopcd-omega", type=float, default=None, help="default 0.20 at 2 passes, 0.15 at 3")
+    ap.add_argument("--loopcd-omega", type=float, default=None, help="default 0 = off")
     a = ap.parse_args(argv)
     from .sidecar import resolve_sidecar
     dirs = [resolve_sidecar(int(T), None, a.loop_dir) for T in a.bundles.split(",")]

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 SIDECAR_REPO = "sliderforthewin/Looped-Qwen4-35B-A3B"
-SIDECAR_REVISION = "7b08957d6bf36562a825e3c248285c37f6c361b6"
+SIDECAR_REVISION = "bdabe89eb9e7092e92821529d646ede5bf5c368d"   # v2.2, 7 Dec 2026
 LOOP_REPO = "netprojects/Looped-Qwen4"   # one folder per model of the series
 LOOP_MODEL = "Qwen4-35B-A3B"
 BUNDLE_FILES = ("loop_adapter_mlx.json", "loop_adapter_mlx.safetensors")

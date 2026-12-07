@@ -38,8 +38,8 @@ def loop_file(path: Optional[str] = None, loop_dir: Optional[str] = None, allow_
         return str(Path(path).expanduser().resolve())
     cache = Path(os.environ.get("LOOPED_QWEN4_CACHE", Path.home() / ".cache" / "looped-qwen4"))
     dst = cache / LOOP_FILE_NAME
-    if not dst.is_file() and allow_download and not loop_dir:
-        try:  # the ready-made loop file from our mirror (netprojects/Looped-Qwen4)
+    if allow_download and not loop_dir:
+        try:  # the ready-made loop file from our mirror (netprojects/Looped-Qwen4), always its newest version
             from huggingface_hub import hf_hub_download
             from .sidecar import LOOP_REPO, LOOP_MODEL
             got = hf_hub_download(LOOP_REPO, f"{LOOP_MODEL}/looped-qwen4-loop.gguf")
@@ -53,7 +53,7 @@ def loop_file(path: Optional[str] = None, loop_dir: Optional[str] = None, allow_
         dirs = [resolve_sidecar(T, None, loop_dir, allow_download=allow_download) for T in (2, 3)]
         cache.mkdir(parents=True, exist_ok=True)
         tmp = dst.with_suffix(".tmp")
-        make_loop_file(str(tmp), dirs, passes=2, omega=None, progress=lambda m: print(f"[looped-qwen4] {m}", file=sys.stderr))
+        make_loop_file(str(tmp), dirs, passes=3, omega=None, progress=lambda m: print(f"[looped-qwen4] {m}", file=sys.stderr))
         tmp.rename(dst)
     return str(dst)
 
@@ -64,7 +64,7 @@ LLAMA_RELEASE_REPO = os.environ.get("LOOPED_QWEN4_LLAMA_REPO", "internet-project
 # (newest llama-<sha>-loop<N> release that has this machine's zip) and uses it; offline, or with
 # LOOPED_QWEN4_NO_UPDATE=1, it uses the newest build already cached, else this tag.
 # LOOPED_QWEN4_LLAMA_TAG pins one release and turns the check off.
-LLAMA_RELEASE_TAG_PINNED = "llama-4066b9d-loop4"
+LLAMA_RELEASE_TAG_PINNED = "llama-4066b9d-loop5"
 LLAMA_RELEASE_TAG = os.environ.get("LOOPED_QWEN4_LLAMA_TAG", LLAMA_RELEASE_TAG_PINNED)
 _TAG_RE = r"^llama-[0-9a-f]+-loop[0-9]+$"
 _UPDATE_CHECK_SECONDS = 24 * 3600
