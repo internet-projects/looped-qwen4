@@ -70,6 +70,9 @@ Short names pick another of our builds: `--model 3bit|4bit|5bit` (LayerFit MLX) 
 build works too: `--model ~/models/Qwen4-35B-A3B-MLX-4bit`, `--model some-org/some-repo`,
 `--model file.gguf` or `--model repo:file.gguf`.
 
+`Q3_K_XL` loads the newer `LayerFit-Q3_K_XL` file (same size, closer to the original). If you already have the
+earlier `Q3_K_XL` file, the tool keeps using it and downloads nothing; `--model LayerFit-Q3_K_XL` gets the new one.
+
 Useful flags: `--passes 1|2|3`, `--loopcd-omega` (default 0 = off; on MLX applied only
 while the model is thinking), `--no-think`, `--hide-thinking`, `--max-tokens`, `--temperature/--top-p/--top-k`,
 `--loop-dir` (use local loop files), `--offline`, `--backend auto|omlx|mlx-vlm`, `--memory-limit-gb`.

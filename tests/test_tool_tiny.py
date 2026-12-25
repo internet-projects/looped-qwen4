@@ -108,7 +108,7 @@ except urllib.error.HTTPError as ex:
     print(ex.read()); raise
 check("server non-stream", r["object"] == "chat.completion" and r["usage"]["completion_tokens"] > 0 and r["loop"]["passes"] == 2, json.dumps(r)[:300])
 r3 = json.loads(post(dict(body, loop_passes=3)).read())
-check("server loop_passes=3", r3["loop"]["passes"] == 3 and r3["loop"]["loopcd_omega"] == 0.15, str(r3["loop"]))
+check("server loop_passes=3", r3["loop"]["passes"] == 3 and r3["loop"]["loopcd_omega"] == 0.0, str(r3["loop"]))
 raw = post(dict(body, stream=True, stream_options={"include_usage": True})).read().decode()
 lines = [l[6:] for l in raw.splitlines() if l.startswith("data: ")]
 objs = [json.loads(l) for l in lines[:-1]]
