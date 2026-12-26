@@ -52,7 +52,7 @@ MLX_REPO = "netprojects/Qwen4-35B-A3B-LayerFit-MLX-{}"
 GGUF_REPO = "netprojects/Qwen4-35B-A3B-GGUF"
 GGUF_QUANTS = ("IQ2_M", "Q2_K_XL", "IQ3_XXS", "Q3_K_XL", "Q4_K_M", "Q4_K_XL", "Q5_K_XL", "Q6_K_XL", "Q8_0", "BF16")
 DEFAULT_GGUF = "Q4_K_XL"
-RENAMED_GGUF = {"Q3_K_XL": "LayerFit-Q3_K_XL"}   # short name -> newer build of the same size, under its own file name
+RENAMED_GGUF = {q: "LayerFit-" + q for q in ("Q2_K_XL", "Q3_K_XL")}   # short name -> newer build of the same size, under its own file name
 
 
 def _ram_gb() -> float:
@@ -78,23 +78,24 @@ def _gguf_file(quant: str) -> str:
     return f"Qwen4-35B-A3B-{quant}.gguf"
 
 
-def _on_disk(fname: str) -> bool:
-    """True if this file of our GGUF repo is already in the Hugging Face cache (any revision)."""
+def _on_disk(fname: str) -> str:
+    """Path of this file of our GGUF repo in the Hugging Face cache (any revision), or "" if it is not there."""
     try:
         from pathlib import Path
         from huggingface_hub.constants import HF_HUB_CACHE
         repo = Path(HF_HUB_CACHE) / ("models--" + GGUF_REPO.replace("/", "--"))
-        return any(p.is_file() for p in repo.glob(f"snapshots/*/{fname}"))
+        return next((str(p) for p in repo.glob(f"snapshots/*/{fname}") if p.is_file()), "")
     except Exception:
-        return False
+        return ""
 
 
 def _our_gguf(quant: str) -> str:
     """Our file for a short name. A newer build replaces the old one only where the old one is not on disk yet."""
     new = RENAMED_GGUF.get(quant, quant)
-    if new != quant and _on_disk(_gguf_file(quant)) and not _on_disk(_gguf_file(new)):
+    old = _on_disk(_gguf_file(quant)) if new != quant else ""
+    if old and not _on_disk(_gguf_file(new)):
         print(f"[looped-qwen4] using the {quant} file you already have; the newer build is --model {new}", file=sys.stderr)
-        new = quant
+        return old   # a path: opened from disk, nothing is asked online
     return f"{GGUF_REPO}:{_gguf_file(new)}"
 
 

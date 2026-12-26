@@ -22,7 +22,7 @@ also at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwe
 - **The loop file** `looped-qwen4-loop.gguf` (94 MB). It is inside every zip, and at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwen4).
 - **A Qwen4-35B-A3B GGUF.** We suggest ours, [`netprojects/Qwen4-35B-A3B-GGUF`](https://huggingface.co/netprojects/Qwen4-35B-A3B-GGUF)
   (`Q4_K_XL` by default; `IQ2_M`, `Q2_K_XL`, `IQ3_XXS`, `Q3_K_XL`, `Q4_K_M`, `Q5_K_XL`, `Q6_K_XL`, `Q8_0` too;
-  `Q3_K_XL` loads the `LayerFit-Q3_K_XL` file, or the earlier one if you already have it).
+  `Q2_K_XL` and `Q3_K_XL` load the `LayerFit-` files, or the earlier ones if you already have them).
   Any other publisher's Qwen4-35B-A3B GGUF works as well, unchanged; it keeps working in LM Studio, Ollama
   and stock llama.cpp.
 

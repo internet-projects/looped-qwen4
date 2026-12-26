@@ -221,7 +221,11 @@ def resolve_gguf(model: str) -> str:
     if ":" in model and not p.exists():
         repo, fname = model.split(":", 1)
         from huggingface_hub import hf_hub_download
-        return hf_hub_download(repo, fname)
+        from huggingface_hub.utils import EntryNotFoundError
+        try:
+            return hf_hub_download(repo, fname)
+        except EntryNotFoundError:   # an earlier file of our GGUF repos: they move to this branch when a better one replaces them
+            return hf_hub_download(repo, fname, revision="older-files")
     raise FileNotFoundError(f"{model}: not a .gguf file (use a path or repo:file)")
 
 
