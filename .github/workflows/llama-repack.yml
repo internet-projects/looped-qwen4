@@ -3,6 +3,7 @@
 # llama-server binaries are copied unchanged, so nothing is compiled (a few minutes instead of ~1.5 h).
 # Full builds (llama-build.yml) are only needed when llama.cpp/qwen4exp-loop.patch or the llama.cpp base changes.
 # Run: "Run workflow" by hand, e.g. base_tag=llama-4066b9d-loop4, tag=llama-4066b9d-loop5.
+# The release page text is llama.cpp/RELEASE.md: update its "New in" part before each release.
 name: loop-only release (repack)
 
 on:
@@ -57,12 +58,7 @@ jobs:
           name: Patched llama-server ${{ github.event.inputs.tag }}
           prerelease: false
           make_latest: true
-          body: |
-            Same patched llama-server as ${{ github.event.inputs.base_tag }} (binaries unchanged), with a new loop file.
-            Download the zip for your machine, unpack, and run any Qwen4-35B-A3B GGUF with the loop:
-            `llama-server -m Qwen4-35B-A3B-<quant>.gguf --loop-file looped-qwen4-loop.gguf --loop 3 --jinja`
-            (`--loop 1` = plain model). The loop file is in every zip.
-            Loop weights: Jason Titus, sliderforthewin/Looped-Qwen4-35B-A3B (MIT), converted to GGUF, values unchanged.
+          body_path: llama.cpp/RELEASE.md
           files: |
             dist/*.zip
             dist/looped-qwen4-loop.gguf

@@ -30,10 +30,10 @@ also at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwe
 
 ```bash
 # downloads our Q4_K_XL on first run
-llama-server -hf netprojects/Qwen4-35B-A3B-GGUF:Q4_K_XL --loop-file looped-qwen4-loop.gguf --loop 3 --jinja -ngl 99
+llama-server -hf netprojects/Qwen4-35B-A3B-GGUF:Q4_K_XL --loop-file looped-qwen4-loop.gguf --loop 3 --jinja
 
 # or a GGUF you already have
-llama-server -m Qwen4-35B-A3B-Q4_K_XL.gguf --loop-file looped-qwen4-loop.gguf --loop 3 --jinja -ngl 99
+llama-server -m Qwen4-35B-A3B-Q4_K_XL.gguf --loop-file looped-qwen4-loop.gguf --loop 3 --jinja
 ```
 
 | Flag | Meaning |
@@ -50,7 +50,7 @@ The log shows `qwen4exp loop: N passes over layers [12, 28) ...` when the loop i
 ## Notes
 
 - The pass count is set when the server starts. Run two servers to offer 2 and 3 passes side by side.
-- MTP is off while looping (GGUFs with the MTP block still load).
+- MTP drafting does not work together with 2 or 3 passes (GGUFs with the MTP block still load). It works with `--loop 1`.
 - LoopCD applies to every token here (on MLX only while thinking).
 - Speed: each extra pass re-runs 16 of the 40 layers. Expect roughly 70% of plain decode speed at 2 passes
   and 55% at 3. Measured on an M5 Max (Metal, our Q4_K_XL): 88 / 64 / 50 tok/s decode at 1 / 2 / 3 passes.
@@ -59,6 +59,12 @@ The log shows `qwen4exp loop: N passes over layers [12, 28) ...` when the loop i
 
 ## Troubleshooting
 
+- **The server stops while loading when you run it without `--loop-file`:** builds before `llama-4066b9d-loop6` did this with
+  GGUFs that carry the MTP block (most Qwen4-35B-A3B files). Fixed in release `llama-4066b9d-loop6`. On an older build, add
+  `--loop-file looped-qwen4-loop.gguf --loop 1` for the plain model.
+- **"HTTPS is not supported" with `-hf`:** builds before `llama-4066b9d-loop6` could not download models. Update, or download
+  the GGUF yourself and use `-m`.
+- **Out of graphics memory:** leave out `-ngl`; llama-server then puts on the card what fits and keeps the rest in RAM.
 - **A repeated token (`!!!!`) with `--loop 2` or `--loop 3`:** builds before `llama-4066b9d-loop4` did this when the
   experts sit in system memory (`--fit`, `--cpu-moe`, `--n-cpu-moe`, `--moe-cache-mib`) and the prompt is 32 tokens or longer.
   Fixed in release `llama-4066b9d-loop4`. On an older build, add `--no-op-offload` (slower prompt processing).

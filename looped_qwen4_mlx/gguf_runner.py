@@ -64,7 +64,7 @@ LLAMA_RELEASE_REPO = os.environ.get("LOOPED_QWEN4_LLAMA_REPO", "internet-project
 # (newest llama-<sha>-loop<N> release that has this machine's zip) and uses it; offline, or with
 # LOOPED_QWEN4_NO_UPDATE=1, it uses the newest build already cached, else this tag.
 # LOOPED_QWEN4_LLAMA_TAG pins one release and turns the check off.
-LLAMA_RELEASE_TAG_PINNED = "llama-4066b9d-loop5"
+LLAMA_RELEASE_TAG_PINNED = "llama-4066b9d-loop6"
 LLAMA_RELEASE_TAG = os.environ.get("LOOPED_QWEN4_LLAMA_TAG", LLAMA_RELEASE_TAG_PINNED)
 _TAG_RE = r"^llama-[0-9a-f]+-loop[0-9]+$"
 _UPDATE_CHECK_SECONDS = 24 * 3600
