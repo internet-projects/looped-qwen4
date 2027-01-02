@@ -136,7 +136,7 @@ looped-qwen4 serve --model Qwen4-35B-A3B-Q4_K_XL.gguf --passes 3 --port 8000 --p
 
 The tool keeps itself current: once a day it checks GitHub and, when we publish a new version, upgrades itself
 (pip) and picks up the newest patched build; the loop files always come from the newest
-[netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwen4). Offline it keeps what it has. Pin one with `LOOPED_QWEN4_LLAMA_TAG=llama-4066b9d-loop4`, or
+[netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwen4). Offline it keeps what it has. Pin one with `LOOPED_QWEN4_LLAMA_TAG=llama-4066b9d-loop6`, or
 turn the check off with `LOOPED_QWEN4_NO_UPDATE=1`.
 
 Force a build with `LOOPED_QWEN4_LLAMA_VARIANT=win-x64-vulkan` (etc.). A stock llama.cpp cannot run

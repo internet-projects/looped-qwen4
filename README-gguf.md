@@ -16,9 +16,10 @@ also at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwe
 ## What you need
 
 - **Our patched llama.cpp.** Stock llama.cpp cannot run the loop. Download the zip for your machine from the
-  [latest release](https://github.com/internet-projects/looped-qwen4/releases/latest):
-  `macos-arm64-metal`, `win-x64-vulkan`, `win-x64-cuda12`, `win-x64-cpu`,
-  `linux-x64-vulkan`, `linux-x64-cuda12`, `linux-x64-cpu`.
+  [latest release](https://github.com/internet-projects/looped-qwen4/releases/latest). These links always give the newest one:
+  - **Windows:** [NVIDIA](https://github.com/internet-projects/looped-qwen4/releases/latest/download/looped-qwen4-llama-win-x64-cuda12.zip) · [AMD or Intel](https://github.com/internet-projects/looped-qwen4/releases/latest/download/looped-qwen4-llama-win-x64-vulkan.zip) · [no graphics card](https://github.com/internet-projects/looped-qwen4/releases/latest/download/looped-qwen4-llama-win-x64-cpu.zip)
+  - **Mac (Apple Silicon):** [download](https://github.com/internet-projects/looped-qwen4/releases/latest/download/looped-qwen4-llama-macos-arm64-metal.zip)
+  - **Linux:** [NVIDIA](https://github.com/internet-projects/looped-qwen4/releases/latest/download/looped-qwen4-llama-linux-x64-cuda12.zip) · [AMD or Intel](https://github.com/internet-projects/looped-qwen4/releases/latest/download/looped-qwen4-llama-linux-x64-vulkan.zip) · [no graphics card](https://github.com/internet-projects/looped-qwen4/releases/latest/download/looped-qwen4-llama-linux-x64-cpu.zip)
 - **The loop file** `looped-qwen4-loop.gguf` (94 MB). It is inside every zip, and at [netprojects/Looped-Qwen4](https://huggingface.co/netprojects/Looped-Qwen4).
 - **A Qwen4-35B-A3B GGUF.** We suggest ours, [`netprojects/Qwen4-35B-A3B-GGUF`](https://huggingface.co/netprojects/Qwen4-35B-A3B-GGUF)
   (`Q4_K_XL` by default; `IQ2_M`, `Q2_K_XL`, `IQ3_XXS`, `Q3_K_XL`, `Q4_K_M`, `Q5_K_XL`, `Q6_K_XL`, `Q8_0` too;
